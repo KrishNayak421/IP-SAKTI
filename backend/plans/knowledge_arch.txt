@@ -1,0 +1,25 @@
+             AUTHORITATIVE SOURCES
+                     │
+       ┌─────────────┼─────────────┐
+       ▼             ▼             ▼
+    Laws/Rules     Treaties      TK/AYUSH
+       │             │             │
+       └─────────────┼─────────────┘
+                     ▼
+             Document Processing
+                     │
+                     ▼
+            Structured Knowledge
+               ┌─────┴─────┐
+               ▼           ▼
+          Vector Store   Knowledge Graph
+               │           │
+               └─────┬─────┘
+                     ▼
+               Hybrid RAG
+                     │
+                     ▼
+                  Agents
+                     │
+                     ▼
+             Citation Engine

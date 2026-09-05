@@ -1,0 +1,486 @@
+5. Feature #1 — Product Classification Engine 🔥
+
+This should be one of your headline features.
+
+Instead of asking:
+
+“What is the law regarding my product?”
+
+Your system should first understand:
+
+“What exactly IS your product?”
+
+For example:
+
+User:
+
+“I have developed a capsule containing Ashwagandha extract, Shatavari and some synthetic compounds for stress management.”
+
+Your system asks:
+
+Let's understand your product.
+
+✓ Ingredients identified
+✓ Intended use identified
+✓ Dosage form: Capsule
+✓ Botanical extracts detected
+✓ Synthetic compounds detected
+
+Classification:
+Potentially → Proprietary / Non-Classical Ayurvedic Product
+
+Confidence: 87%
+
+Then:
+
+Why?
+
+1. Does not appear to follow a classical formulation exactly.
+2. Contains proprietary combination.
+3. Makes a therapeutic claim.
+4. Contains botanical biological resources.
+
+This triggers further analysis under:
+→ AYUSH regulations
+→ IP protection
+→ Biodiversity / ABS
+→ Advertising restrictions
+
+This is much more valuable than a chatbot.
+
+6. Feature #2 — “IP Strategy Generator” 🔥🔥
+
+This could be your killer feature.
+
+User enters:
+
+“I developed a new Ayurvedic anti-dandruff formulation.”
+
+Your system generates an IP Protection Map:
+
+YOUR PRODUCT
+     │
+     ├── Formulation
+     │      └── Patent?
+     │
+     ├── Brand Name
+     │      └── Trademark ✓
+     │
+     ├── Packaging
+     │      └── Design Protection ✓
+     │
+     ├── Manufacturing Process
+     │      └── Patent / Trade Secret
+     │
+     └── Geographic Origin
+            └── GI? → Depends
+
+Then:
+
+Recommended strategy
+Asset	Protection	Reason
+Novel formulation	Patent ⚠️	Depends on novelty/TK exclusion
+Brand	Trademark ✅	Strong candidate
+Packaging	Design	If sufficiently novel
+Secret process	Trade secret	Keep confidential
+Region-specific product	GI	Depends on geographical linkage
+
+This directly answers:
+
+“How should I protect my innovation?”
+
+That's far more compelling to judges.
+
+7. Feature #3 — The “Legal Reasoning Graph” 🤯
+
+This is where I would use React Flow + Knowledge Graph.
+
+Suppose the user enters:
+
+“I want to commercialize a turmeric-based Ayurvedic skin cream.”
+
+Show:
+
+                    TURMERIC SKIN CREAM
+                            │
+          ┌─────────────────┼─────────────────┐
+          │                 │                 │
+          ▼                 ▼                 ▼
+       PRODUCT             IP             BIORESOURCE
+       CLASS               │                 │
+          │                │                 ▼
+          ▼                ▼              ABS CHECK
+      COSMETIC          Trademark
+          │             Design
+          │             Patent?
+          ▼
+    COSMETICS LAW
+          │
+          ▼
+   CLAIM RESTRICTIONS
+
+Then the user can click each node.
+
+Click Patent?
+
+It shows:
+
+Patent eligibility
+       ↓
+Novelty
+       ↓
+Inventive step
+       ↓
+Traditional Knowledge exclusion
+       ↓
+Section 3(p)
+       ↓
+TKDL prior-art consideration
+
+This makes the project visually spectacular during the SIH demo.
+
+8. Feature #4 — “Why am I NOT eligible for a patent?” 🔥
+
+Most AI assistants will tell users:
+
+“You can apply for a patent.”
+
+Your system should be capable of saying:
+
+“Patent protection may not be available for the formulation as described.”
+
+And explain why.
+
+Example:
+
+⚠️ PATENT RISK DETECTED
+
+Your formulation appears substantially similar
+to an established traditional formulation.
+
+Relevant exclusion:
+Section 3(p), Patents Act, 1970
+
+Reason:
+The invention may fall within traditional knowledge
+or represent a mere aggregation/duplication of known
+properties.
+
+Evidence:
+[Source 1]
+[Source 2]
+[TKDL reference]
+
+That explainability + refusal is extremely important in a legal/regulatory AI.
+
+9. Feature #5 — Citation Inspector 🔥🔥🔥
+
+This is one feature I'd absolutely build.
+
+Every important AI claim gets a citation.
+
+Example:
+
+Your product may require compliance with [Rule X].
+
+Then:
+
+Source
+
+Drugs and Cosmetics Rules, 1945
+Rule 158B
+
+Click:
+
+View source
+
+And show:
+
+┌──────────────────────────────────────┐
+│ OFFICIAL SOURCE                      │
+│                                      │
+│ Drugs & Cosmetics Rules, 1945       │
+│ Rule 158B                            │
+│                                      │
+│ "...relevant statutory text..."      │
+│                                      │
+│ Source authority: Government of India│
+│ Last verified: 04 Sep 2026           │
+└──────────────────────────────────────┘
+
+Even better:
+
+Citation confidence
+Citation Reliability
+███████████████████░ 94%
+
+✓ Primary source
+✓ Exact section identified
+✓ Retrieved from current corpus
+✓ Claim supported by source
+
+That demonstrates that you've thought seriously about legal hallucination.
+
+10. Feature #6 — Regulatory Compliance Roadmap 🚀
+
+This could be another headline feature.
+
+User:
+
+“I want to launch my Ayurvedic product in India.”
+
+Instead of a paragraph, generate:
+
+          YOUR PRODUCT
+               │
+               ▼
+       Product Classification
+               │
+               ▼
+       ┌───────────────┐
+       │ AYUSH / FOOD? │
+       └───────┬───────┘
+               │
+               ▼
+        Required approvals
+               │
+        ┌──────┼──────┐
+        ▼      ▼      ▼
+      Label   Safety   Claims
+        │      │      │
+        └──────┼──────┘
+               ▼
+          ABS CHECK
+               │
+               ▼
+          IP PROTECTION
+               │
+               ▼
+       COMMERCIALISATION
+
+And then show:
+
+Your action checklist
+☐ Confirm product classification
+☐ Verify formulation against classical texts
+☐ Assess patent eligibility
+☐ Check trademark availability
+☐ Determine regulatory category
+☐ Assess biological-resource obligations
+☐ Review product claims
+☐ Prepare required documentation
+
+Now you've gone from AI chatbot → business tool.
+
+11. Feature #7 — “India → World” Expansion
+
+This is PERFECT for your problem statement.
+
+User selects:
+
+Origin:
+🇮🇳 India
+
+Target markets:
+🇺🇸 USA
+🇪🇺 EU
+🇯🇵 Japan
+🇦🇪 UAE
+
+Your system generates:
+
+                 PRODUCT
+                    │
+       ┌────────────┼────────────┐
+       ▼            ▼            ▼
+      INDIA         USA          EU
+       │            │            │
+    AYUSH/FSSAI   FDA?        EU Cosmetics
+       │            │            │
+      ABS          Claims        Claims
+       │            │            │
+       └────────────┼────────────┘
+                    ▼
+              IP STRATEGY
+
+And explicitly highlights:
+
+🇮🇳 India requirement
+
+versus
+
+🇺🇸 US requirement
+
+versus
+
+🇪🇺 EU requirement
+
+This directly addresses the multijurisdiction aspect of the problem.
+
+12. Feature #8 — “Traditional Knowledge Detector” 😈
+
+This could be technically challenging and VERY impressive.
+
+Given:
+
+“My formulation uses Ashwagandha + Brahmi + Shatavari in these proportions…”
+
+Your system searches the traditional knowledge corpus and says:
+
+TRADITIONAL KNOWLEDGE SIMILARITY
+
+████████████████░░░░ 81%
+
+Potentially similar formulations detected:
+
+1. Classical formulation A — 84%
+2. Text reference B — 78%
+3. Traditional formulation C — 73%
+
+⚠️ Further expert verification recommended.
+
+You aren't saying:
+
+“This definitely cannot be patented.”
+
+You're saying:
+
+“Potential prior-art / traditional-knowledge overlap detected.”
+
+That's legally much safer and technically more interesting.
+
+13. Feature #9 — Multilingual voice assistant
+
+This is where Bhashini becomes useful.
+
+Imagine your SIH judge says:
+
+“मुझे अपने आयुर्वेदिक उत्पाद के लिए पेटेंट चाहिए।”
+
+The system responds in Hindi:
+
+“आपके उत्पाद की प्रकृति के आधार पर…”
+
+And underneath:
+
+Detected language: Hindi
+Translated query
+↓
+Knowledge retrieval
+↓
+Legal reasoning
+↓
+Hindi response
+
+You can support:
+
+🇮🇳 English
+🇮🇳 Hindi
+🇮🇳 Marathi
+🇮🇳 Gujarati
+🇮🇳 Tamil
+
+Don't try to support 15 languages initially.
+
+3–5 excellent languages > 15 broken languages.
+
+14. Feature #10 — Generate a “Regulatory Dossier”
+
+This is another feature I LOVE for SIH.
+
+After analyzing a product:
+
+Generate Regulatory Report
+
+Your system creates:
+
+IP-SAKTI
+REGULATORY & IP ASSESSMENT
+
+Product:
+AshwaCalm Capsules
+
+────────────────────────
+
+1. PRODUCT CLASSIFICATION
+
+Likely category:
+Proprietary Ayurvedic Product
+
+Confidence: 87%
+
+────────────────────────
+
+2. IP ANALYSIS
+
+Patent: ⚠️ Conditional
+Trademark: ✓
+Design: ✓
+Trade Secret: ✓
+
+────────────────────────
+
+3. REGULATORY
+
+Applicable framework:
+...
+
+────────────────────────
+
+4. BIODIVERSITY / ABS
+
+Potential applicability:
+...
+
+────────────────────────
+
+5. INTERNATIONAL
+
+India → USA
+
+...
+
+────────────────────────
+
+6. SOURCES
+
+[1] ...
+[2] ...
+[3] ...
+
+Export it as PDF.
+
+Now you have a tangible deliverable.
+
+15. One more crazy feature: “What changed in the law?”
+
+This is genuinely useful.
+
+Have a background pipeline periodically check your authoritative sources.
+
+Suppose a regulation changes.
+
+Your dashboard says:
+
+🔴 REGULATORY UPDATE
+
+A regulatory provision affecting
+Ayurveda-Aahar was updated.
+
+Previous:
+...
+
+Current:
+...
+
+Potentially affected users:
+342 products
+
+Impact:
+Medium
+
+Review recommended.
+
+That demonstrates that your system isn't just a static RAG database.
+
+It's a living regulatory intelligence platform.

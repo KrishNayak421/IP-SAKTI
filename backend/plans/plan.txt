@@ -1,0 +1,31 @@
+                    USER
+                      │
+                      ▼
+              Query Understanding
+                      │
+             ┌────────┴────────┐
+             ▼                 ▼
+       Product Classifier   Jurisdiction
+             │                 │
+             └────────┬────────┘
+                      ▼
+              ┌───────────────┐
+              │ Agent Router  │
+              └───────┬───────┘
+                      │
+       ┌──────────────┼──────────────┐
+       ▼              ▼              ▼
+   IP Agent       AYUSH Agent     ABS Agent
+       │              │              │
+       └──────────────┼──────────────┘
+                      ▼
+                 RAG Engine
+                      │
+                      ▼
+                LLM Synthesis
+                      │
+                      ▼
+              Citation Validator
+                      │
+                      ▼
+                Final Answer

@@ -1,0 +1,26 @@
+Tentative
+
+| Layer               | Technology                           |
+| ------------------- | ------------------------------------ |
+| Frontend            | **Next.js + TypeScript**             |
+| UI                  | **Tailwind + shadcn/ui**             |
+| Animations          | Framer Motion                        |
+| Graph visualization | React Flow                           |
+| Backend             | **FastAPI + Python**                 |
+| AI orchestration    | **LangGraph**                        |
+| LLM                 | GPT / Gemini / Claude                |
+| Embeddings          | multilingual embedding model         |
+ X | Vector DB           | **PostgreSQL + pgvector**            |
+| Keyword search      | PostgreSQL FTS / Elasticsearch later |
+| Reranker            | BGE reranker / equivalent            |
+| Knowledge Graph     | **Neo4j**                            |
+ X | Cache               | Redis                                |
+| Document parsing    | PyMuPDF + OCR                        |
+| Speech              | Bhashini / Whisper                   |
+| Translation         | Bhashini / multilingual model        |
+| Auth                | Google Auth                          |
+| Storage             | S3-compatible object storage         |
+| Deployment          | **Vercel + cloud Python backend**    |
+| Monitoring          | Sentry + OpenTelemetry               |
+| PDF reports         | Python/reportlab                     |
+| CI/CD               | GitHub Actions                       |

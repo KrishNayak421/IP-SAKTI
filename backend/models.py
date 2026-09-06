@@ -1,5 +1,6 @@
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, JSON
 from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
 from database import Base
 
 class User(Base):
@@ -12,3 +13,48 @@ class User(Base):
     picture = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    products = relationship("Product", back_populates="user", cascade="all, delete-orphan")
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    name = Column(String, index=True, nullable=False)
+    description = Column(String, nullable=False)
+    
+    dosage_form = Column(String, nullable=True)
+    intended_use = Column(String, nullable=True)
+    claims = Column(JSON, nullable=True)
+    ingredients = Column(JSON, nullable=True)
+    manufacturing_process = Column(String, nullable=True)
+    is_classical = Column(Boolean, default=False)
+    classical_source = Column(String, nullable=True)
+    contains_botanical_resources = Column(Boolean, default=False)
+    contains_synthetic_compounds = Column(Boolean, default=False)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    user = relationship("User", back_populates="products")
+    analyses = relationship("Analysis", back_populates="product", cascade="all, delete-orphan")
+
+class Analysis(Base):
+    __tablename__ = "analyses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    
+    classification = Column(String, nullable=False)
+    confidence = Column(Integer, nullable=False)
+    confidence_level = Column(String, nullable=True) # HIGH, MEDIUM, LOW
+    status = Column(String, default="PENDING", nullable=False) # PENDING, PROCESSING, COMPLETED, FAILED
+    reasoning = Column(JSON, nullable=True)
+    extracted_data = Column(JSON, nullable=True)
+    risk_flags = Column(JSON, nullable=True)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    product = relationship("Product", back_populates="analyses")

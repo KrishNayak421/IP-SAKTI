@@ -1,0 +1,44 @@
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
+  const url = `${API_URL}${endpoint}`;
+  
+  const defaultOptions: RequestInit = {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  };
+
+  const response = await fetch(url, { ...defaultOptions, ...options });
+  
+  if (!response.ok) {
+    let errorMessage = 'An error occurred';
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch (e) {
+      // Ignore JSON parse error if response is not JSON
+    }
+    throw new Error(errorMessage);
+  }
+  
+  if (response.status === 204) {
+    return null;
+  }
+  
+  return response.json();
+}
+
+export const productApi = {
+  create: (data: any) => fetchAPI('/products', { method: 'POST', body: JSON.stringify(data) }),
+  getAll: () => fetchAPI('/products', { method: 'GET' }),
+  get: (id: number) => fetchAPI(`/products/${id}`, { method: 'GET' }),
+  update: (id: number, data: any) => fetchAPI(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  delete: (id: number) => fetchAPI(`/products/${id}`, { method: 'DELETE' }),
+  
+  analyze: (id: number) => fetchAPI(`/products/${id}/analyze`, { method: 'POST' }),
+  getAnalyses: (id: number) => fetchAPI(`/products/${id}/analyses`, { method: 'GET' }),
+  getAnalysis: (analysisId: number) => fetchAPI(`/products/analyses/${analysisId}`, { method: 'GET' }),
+};

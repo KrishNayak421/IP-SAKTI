@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base
 from auth.routes import router as auth_router
 from products.routes import router as products_router
+from routers.regulatory import router as regulatory_router
 from auth.config import settings
 
 # Create all tables (useful if Alembic is not being used immediately)
@@ -24,6 +25,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(products_router)
+app.include_router(regulatory_router)
 
 @app.get("/health")
 def health_check():

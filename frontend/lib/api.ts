@@ -42,3 +42,10 @@ export const productApi = {
   getAnalyses: (id: number) => fetchAPI(`/products/${id}/analyses`, { method: 'GET' }),
   getAnalysis: (analysisId: number) => fetchAPI(`/products/analyses/${analysisId}`, { method: 'GET' }),
 };
+
+export const regulatoryApi = {
+  query: (productId: number, question: string) => fetchAPI('/regulatory/query', { 
+    method: 'POST', 
+    body: JSON.stringify({ product_id: productId, question }) 
+  }),
+};

@@ -7,6 +7,7 @@ import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { motion } from 'framer-motion';
 import { CheckCircle2, AlertTriangle, Info, Clock, Activity, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { RegulatoryIntelligence } from '@/components/RegulatoryIntelligence';
 
 export default function ProductAnalysisPage() {
   const params = useParams();
@@ -275,6 +276,11 @@ export default function ProductAnalysisPage() {
                 </div>
               </div>
             </motion.div>
+          )}
+
+          {/* New Regulatory Intelligence Section */}
+          {latestAnalysis && !analyzing && (
+            <RegulatoryIntelligence productId={productId} />
           )}
 
         </div>

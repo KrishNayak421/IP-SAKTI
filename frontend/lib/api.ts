@@ -41,11 +41,21 @@ export const productApi = {
   analyze: (id: number) => fetchAPI(`/products/${id}/analyze`, { method: 'POST' }),
   getAnalyses: (id: number) => fetchAPI(`/products/${id}/analyses`, { method: 'GET' }),
   getAnalysis: (analysisId: number) => fetchAPI(`/products/analyses/${analysisId}`, { method: 'GET' }),
+  
+  getIPStrategy: (id: number) => fetchAPI(`/products/${id}/ip-strategy`, { method: 'GET' }),
+  generateIPStrategy: (id: number, force: boolean = false) => fetchAPI(`/products/${id}/ip-strategy?force=${force}`, { method: 'POST' }),
 };
 
 export const regulatoryApi = {
   query: (productId: number, question: string) => fetchAPI('/regulatory/query', { 
     method: 'POST', 
     body: JSON.stringify({ product_id: productId, question }) 
+  }),
+  generateRoadmap: (productId: number) => fetchAPI('/regulatory/roadmap', {
+    method: 'POST',
+    body: JSON.stringify({ product_id: productId })
+  }),
+  getRoadmaps: (productId: number) => fetchAPI(`/regulatory/roadmap/${productId}`, {
+    method: 'GET'
   }),
 };

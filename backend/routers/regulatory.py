@@ -40,3 +40,46 @@ def query_regulatory_corpus(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="The regulatory analysis could not be completed. Please try again."
         )
+
+from pydantic import BaseModel
+class RoadmapRequest(BaseModel):
+    product_id: int
+
+from roadmap.models import ComplianceRoadmapResponse
+from roadmap.service import generate_compliance_roadmap, get_compliance_roadmaps
+
+@router.post("/roadmap", response_model=ComplianceRoadmapResponse)
+def generate_roadmap_endpoint(
+    request: RoadmapRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Generate a compliance roadmap for a product."""
+    try:
+        return generate_compliance_roadmap(request.product_id, current_user.id, db)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        print(f"[REGULATORY_ROUTER] Error generating roadmap: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The compliance roadmap could not be generated. Please try again."
+        )
+
+@router.get("/roadmap/{product_id}", response_model=list[ComplianceRoadmapResponse])
+def get_roadmaps_endpoint(
+    product_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get all compliance roadmaps for a product."""
+    try:
+        return get_compliance_roadmaps(product_id, current_user.id, db)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        print(f"[REGULATORY_ROUTER] Error fetching roadmaps: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not fetch compliance roadmaps."
+        )

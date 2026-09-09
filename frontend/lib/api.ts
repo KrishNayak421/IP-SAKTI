@@ -41,4 +41,41 @@ export const productApi = {
   analyze: (id: number) => fetchAPI(`/products/${id}/analyze`, { method: 'POST' }),
   getAnalyses: (id: number) => fetchAPI(`/products/${id}/analyses`, { method: 'GET' }),
   getAnalysis: (analysisId: number) => fetchAPI(`/products/analyses/${analysisId}`, { method: 'GET' }),
+  
+  getIPStrategy: (id: number) => fetchAPI(`/products/${id}/ip-strategy`, { method: 'GET' }),
+  generateIPStrategy: (id: number, force: boolean = false) => fetchAPI(`/products/${id}/ip-strategy?force=${force}`, { method: 'POST' }),
+};
+
+export const regulatoryApi = {
+  query: (productId: number, question: string, language: string = "en") => fetchAPI('/regulatory/query', { 
+    method: 'POST', 
+    body: JSON.stringify({ product_id: productId, question, language }) 
+  }),
+  generateRoadmap: (productId: number) => fetchAPI('/regulatory/roadmap', {
+    method: 'POST',
+    body: JSON.stringify({ product_id: productId })
+  }),
+  getRoadmaps: (productId: number) => fetchAPI(`/regulatory/roadmap/${productId}`, {
+    method: 'GET'
+  }),
+};
+
+export const voiceApi = {
+  transcribe: async (audioBlob: Blob, language: string = "hi") => {
+    const formData = new FormData();
+    formData.append('audio', audioBlob, 'audio.webm');
+    formData.append('language', language);
+    
+    const url = `${API_URL}/voice/transcribe`;
+    const response = await fetch(url, {
+      method: 'POST',
+      body: formData,
+    });
+    
+    if (!response.ok) {
+      throw new Error('Failed to transcribe audio');
+    }
+    
+    return response.json();
+  }
 };

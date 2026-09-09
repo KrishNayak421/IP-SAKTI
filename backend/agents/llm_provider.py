@@ -1,0 +1,75 @@
+import os
+import json
+from openai import OpenAI
+
+class LLMProvider:
+    def __init__(self):
+        api_key = os.getenv("OPENROUTER_API_KEY", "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")
+        self.client = OpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=api_key,
+            timeout=30.0,
+        )
+        self.model = "google/gemini-2.5-flash-lite"
+        
+    async def generate_structured(self, prompt: str) -> dict:
+        """Generate structured JSON output from the LLM."""
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "user", "content": prompt}
+                ],
+                response_format={"type": "json_object"}
+            )
+            content = response.choices[0].message.content.strip()
+            
+            # Clean up markdown if any
+            if content.startswith("```json"):
+                content = content[7:-3].strip()
+            elif content.startswith("```"):
+                content = content[3:-3].strip()
+                
+            return json.loads(content)
+        except Exception as e:
+            print(f"[LLMProvider] Error during structured generation: {e}")
+            return {}
+
+    async def generate_text(self, prompt: str) -> str:
+        """Generate raw text output from the LLM."""
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "user", "content": prompt}
+                ]
+            )
+            return response.choices[0].message.content.strip()
+        except Exception as e:
+            print(f"[LLMProvider] Error during text generation: {e}")
+            return ""
+
+    async def translate_to_english(self, text: str) -> str:
+        """Translate Hindi text to English for RAG processing."""
+        prompt = f"""
+You are an expert professional translator.
+Translate the following Hindi text into English. 
+Return ONLY the English translation, with no additional commentary, quotes, or markdown.
+
+Text to translate:
+{text}
+"""
+        return await self.generate_text(prompt)
+        
+    async def translate_to_hindi(self, text: str) -> str:
+        """Translate English text to Hindi for user response."""
+        prompt = f"""
+You are an expert professional translator.
+Translate the following English text into Hindi.
+Ensure the translation is natural, professional, and retains all technical/regulatory meaning.
+Return ONLY the Hindi translation, with no additional commentary, quotes, or markdown.
+
+Text to translate:
+{text}
+"""
+        return await self.generate_text(prompt)

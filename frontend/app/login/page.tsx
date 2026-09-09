@@ -3,7 +3,7 @@
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Loader2, ShieldCheck, Scale, Globe2 } from "lucide-react";
+import { Loader2, ShieldCheck, Scale, Leaf, BookOpen, Globe2 } from "lucide-react";
 
 export default function LoginPage() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -24,74 +24,98 @@ export default function LoginPage() {
 
   if (isLoading || isAuthenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      <div className="flex min-h-screen items-center justify-center bg-[#fbf9f4]">
+        <Loader2 className="h-8 w-8 animate-spin text-[#1b5e3a]" />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      {/* Left Column: Branding and Value Prop */}
-      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between bg-blue-900 p-12 text-white relative overflow-hidden">
-        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+    <div className="flex min-h-screen bg-[#fbf9f4]">
+      {/* Left Column: Ayurvedic Green Branding and Architectural Value Prop */}
+      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between bg-gradient-to-br from-[#12442d] via-[#165639] to-[#1e6b46] p-12 text-white relative overflow-hidden">
         <div className="relative z-10">
-          <div className="flex items-center space-x-3 mb-16">
-            <div className="bg-white p-2 rounded-lg">
-              <Scale className="h-8 w-8 text-blue-900" />
+          <div className="flex items-center space-x-3 mb-12">
+            <div className="bg-white/10 p-2.5 rounded-xl border border-white/20 backdrop-blur-xs">
+              <Scale className="h-7 w-7 text-[#f6d89b]" />
             </div>
-            <span className="text-2xl font-bold tracking-wider">IP-SAKTI</span>
+            <div>
+              <span className="text-2xl font-black tracking-wider text-white">IP-SAKTI</span>
+              <span className="block text-[11px] font-bold text-[#cce5d6] tracking-widest uppercase">
+                Sahayak Regulatory Suite
+              </span>
+            </div>
           </div>
 
-          <h1 className="text-5xl font-extrabold leading-tight mb-6">
-            Intelligent Ayurveda IP & Regulatory Guidance
+          <h1 className="text-4xl font-extrabold leading-tight mb-5 text-white">
+            xAI Multilingual Agentic RAG System for Ayurveda IP Guardrails
           </h1>
-          <p className="text-blue-100 text-lg mb-12 max-w-lg">
-            A comprehensive AI assistant empowering practitioners, researchers, and startups with advanced insights into traditional knowledge and intellectual property rights.
+          <p className="text-[#cce5d6] text-base mb-10 max-w-lg leading-relaxed">
+            Automating Rule 158B regulatory classification, sovereign Traditional Knowledge Digital Library (TKDL) Section 3(p) defense, and Access & Benefit-Sharing audits.
           </p>
 
-          <div className="space-y-6">
-            <div className="flex items-center space-x-4">
-              <div className="bg-blue-800/50 p-3 rounded-full">
-                <ShieldCheck className="h-6 w-6 text-blue-300" />
+          <div className="space-y-4">
+            <div className="flex items-center space-x-3.5 bg-white/5 border border-white/10 p-3.5 rounded-xl backdrop-blur-xs">
+              <div className="bg-[#ffffff]/15 p-2 rounded-lg shrink-0">
+                <ShieldCheck className="h-5 w-5 text-[#87f1a8]" />
               </div>
-              <span className="text-lg font-medium text-blue-50">Enterprise-Grade Security</span>
+              <div>
+                <span className="text-sm font-bold text-white block">Rule 158B Automated Audits</span>
+                <span className="text-xs text-[#c0decb]">Formulation classification check and standardized licensing dossier generation.</span>
+              </div>
             </div>
-            <div className="flex items-center space-x-4">
-              <div className="bg-blue-800/50 p-3 rounded-full">
-                <Globe2 className="h-6 w-6 text-blue-300" />
+
+            <div className="flex items-center space-x-3.5 bg-white/5 border border-white/10 p-3.5 rounded-xl backdrop-blur-xs">
+              <div className="bg-[#ffffff]/15 p-2 rounded-lg shrink-0">
+                <BookOpen className="h-5 w-5 text-[#87f1a8]" />
               </div>
-              <span className="text-lg font-medium text-blue-50">Government Compliant Framework</span>
+              <div>
+                <span className="text-sm font-bold text-white block">Sovereign Patent Defense</span>
+                <span className="text-xs text-[#c0decb]">Section 3(p) pre-screening against classical Ayurvedic Samhitas to prevent biopiracy.</span>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-3.5 bg-white/5 border border-white/10 p-3.5 rounded-xl backdrop-blur-xs">
+              <div className="bg-[#ffffff]/15 p-2 rounded-lg shrink-0">
+                <Globe2 className="h-5 w-5 text-[#87f1a8]" />
+              </div>
+              <div>
+                <span className="text-sm font-bold text-white block">WIPO & NBA Harmonization</span>
+                <span className="text-xs text-[#c0decb]">Aligning biological resource tracking with national Access & Benefit-Sharing rules.</span>
+              </div>
             </div>
           </div>
         </div>
         
-        <div className="relative z-10 text-sm text-blue-300/80">
-          &copy; {new Date().getFullYear()} IP-SAKTI Initiative. All rights reserved.
+        <div className="relative z-10 text-xs text-[#b8dbca] pt-8 border-t border-white/10">
+          &copy; {new Date().getFullYear()} IP-SAKTI Platform. All rights reserved.
         </div>
       </div>
 
-      {/* Right Column: Login Form */}
+      {/* Right Column: Warm Parchment Login Area */}
       <div className="flex w-full lg:w-1/2 items-center justify-center p-8 sm:p-12">
-        <div className="w-full max-w-md space-y-8">
+        <div className="w-full max-w-md space-y-8 bg-[#ffffff] p-8 sm:p-10 rounded-2xl border border-[#ded5c5] shadow-xs">
           <div className="text-center">
-            <h2 className="mt-6 text-3xl font-bold tracking-tight text-gray-900">
-              Welcome back
+            <div className="w-12 h-12 rounded-2xl bg-[#eaf3ed] border border-[#c5e1d0] text-[#1b5e3a] flex items-center justify-center mx-auto mb-3">
+              <Leaf className="w-6 h-6" />
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-[#1a291e]">
+              Welcome to IP-SAKTI
             </h2>
-            <p className="mt-2 text-sm text-gray-600">
-              Please sign in to access your dashboard
+            <p className="mt-1 text-xs text-[#5e6f61]">
+              Sign in to access your regulatory classification dashboard & AI assistant
             </p>
           </div>
 
           <div className="mt-8 space-y-6">
-            <div className="space-y-4">
+            <div>
               <button
                 onClick={handleGoogleLogin}
                 disabled={isRedirecting}
-                className="group relative flex w-full justify-center items-center rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                className="group relative flex w-full justify-center items-center rounded-xl border border-[#d8cdbc] bg-[#faf8f3] px-4 py-3 text-sm font-bold text-[#1c291e] shadow-2xs hover:bg-[#f3ece0] hover:border-[#1b5e3a] focus:outline-none focus:ring-2 focus:ring-[#1b5e3a] transition-all disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isRedirecting ? (
-                  <Loader2 className="mr-3 h-5 w-5 animate-spin text-gray-400" />
+                  <Loader2 className="mr-3 h-5 w-5 animate-spin text-[#1b5e3a]" />
                 ) : (
                   <svg className="mr-3 h-5 w-5" viewBox="0 0 24 24">
                     <path
@@ -112,13 +136,12 @@ export default function LoginPage() {
                     />
                   </svg>
                 )}
-                {isRedirecting ? "Connecting securely..." : "Continue with Google"}
+                {isRedirecting ? "Connecting securely..." : "Sign in with Google"}
               </button>
             </div>
 
-            <div className="mt-6 text-center text-xs text-gray-500">
-              By signing in, you agree to our Terms of Service and Privacy Policy.
-              This system is restricted to authorized personnel.
+            <div className="text-center text-[11px] text-[#78887a] leading-relaxed">
+              By accessing this system, you agree to comply with sovereign biological data security norms and authorized AYUSH research protocols.
             </div>
           </div>
         </div>

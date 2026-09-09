@@ -7,3 +7,14 @@ python-dotenv
 httpx
 pyjwt
 cryptography
+
+# --- Ingestion Pipeline ---
+pinecone
+sentence-transformers
+pymupdf
+tiktoken
+
+# --- RAG Pipeline ---
+langgraph
+langchain-core
+openai

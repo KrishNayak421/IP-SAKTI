@@ -48,4 +48,11 @@ export const regulatoryApi = {
     method: 'POST', 
     body: JSON.stringify({ product_id: productId, question }) 
   }),
+  generateRoadmap: (productId: number) => fetchAPI('/regulatory/roadmap', {
+    method: 'POST',
+    body: JSON.stringify({ product_id: productId })
+  }),
+  getRoadmaps: (productId: number) => fetchAPI(`/regulatory/roadmap/${productId}`, {
+    method: 'GET'
+  }),
 };

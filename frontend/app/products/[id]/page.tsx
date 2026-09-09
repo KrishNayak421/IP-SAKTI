@@ -8,6 +8,7 @@ import { motion } from 'framer-motion';
 import { CheckCircle2, AlertTriangle, Info, Clock, Activity, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { RegulatoryIntelligence } from '@/components/RegulatoryIntelligence';
+import { ComplianceRoadmap } from '@/components/ComplianceRoadmap';
 
 export default function ProductAnalysisPage() {
   const params = useParams();
@@ -106,6 +107,15 @@ export default function ProductAnalysisPage() {
                 >
                   Run Analysis
                 </button>
+              )}
+              {latestAnalysis && !analyzing && (
+                <Link
+                  href={`/products/${productId}/risk-scan`}
+                  className="px-6 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 font-medium transition shadow-sm flex items-center gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                  Scan Compliance Risks
+                </Link>
               )}
             </div>
           </div>
@@ -280,7 +290,10 @@ export default function ProductAnalysisPage() {
 
           {/* New Regulatory Intelligence Section */}
           {latestAnalysis && !analyzing && (
-            <RegulatoryIntelligence productId={productId} />
+            <>
+              <RegulatoryIntelligence productId={productId} />
+              <ComplianceRoadmap productId={productId} />
+            </>
           )}
 
         </div>

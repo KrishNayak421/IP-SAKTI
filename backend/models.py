@@ -58,3 +58,36 @@ class Analysis(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     product = relationship("Product", back_populates="analyses")
+
+class ComplianceRiskScan(Base):
+    __tablename__ = "compliance_risk_scans"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    
+    overall_score = Column(Integer, nullable=False)
+    overall_level = Column(String, nullable=False) # LOW, MEDIUM, HIGH
+    result_json = Column(JSON, nullable=False)
+    model_used = Column(String, nullable=True)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    product = relationship("Product")
+
+class ComplianceRoadmap(Base):
+    __tablename__ = "compliance_roadmaps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    analysis_id = Column(Integer, ForeignKey("analyses.id"), nullable=True)
+    
+    status = Column(String, nullable=False) # e.g. COMPLETED, IN_PROGRESS, REVIEW_REQUIRED, INSUFFICIENT_EVIDENCE
+    confidence = Column(String, nullable=False) # HIGH, MEDIUM, LOW
+    roadmap_json = Column(JSON, nullable=False)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    product = relationship("Product")
+    analysis = relationship("Analysis")

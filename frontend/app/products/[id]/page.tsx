@@ -1,110 +1,69 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import React, { useEffect, useState, useRef } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { productApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
-import { DAGGraphVisualizer } from '@/components/DAGGraphVisualizer';
-import { GlobalRAGDrawer } from '@/components/GlobalRAGDrawer';
-import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Upload, 
+  Plus, 
+  Search, 
+  Workflow, 
+  Scale, 
+  ShieldAlert, 
   FileText, 
-  Database, 
-  Bot, 
-  RotateCcw, 
+  GitBranch, 
   SendHorizontal, 
+  FileCheck, 
+  CheckCircle2, 
+  RefreshCw, 
+  Compass, 
+  CheckSquare, 
   ExternalLink, 
-  ArrowRight, 
   ChevronDown, 
   ChevronUp, 
-  Sparkles, 
-  ShieldCheck, 
-  Scale, 
-  Binary, 
-  SearchCode, 
-  Workflow, 
-  Info,
-  X,
-  FileCheck,
-  ShieldAlert,
-  Layers,
-  GitFork,
-  SlidersHorizontal,
-  FileDown,
-  Download,
-  Plus,
-  Search,
-  ChevronRight,
-  LogOut,
-  Sliders
+  RotateCcw,
+  Sparkles
 } from 'lucide-react';
-import Link from 'next/link';
 
-export default function UnifiedProductConsolePage() {
+interface Message {
+  id: string;
+  sender: 'user' | 'agent';
+  text: string;
+  timestamp: string;
+  confidence?: string;
+  points?: string[];
+  citations?: { title: string; ref: string; snippet: string }[];
+}
+
+export default function ProductWorkstationPage() {
   const params = useParams();
+  const router = useRouter();
   const productId = Number(params.id);
 
   const [product, setProduct] = useState<any>(null);
-  const [allProducts, setAllProducts] = useState<any[]>([]);
+  const [productsList, setProductsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [reindexing, setReindexing] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
+  const [reauditing, setReauditing] = useState(false);
 
-  // Global RAG Drawer Open State
-  const [ragDrawerOpen, setRagDrawerOpen] = useState(false);
+  // Chat State
+  const [inputPrompt, setInputPrompt] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [citationsExpanded, setCitationsExpanded] = useState<Record<string, boolean>>({});
+  
+  const [messages, setMessages] = useState<Message[]>([]);
 
-  // Agent Matrix Parameter Controls
-  const [tkdlCrossExamine, setTkdlCrossExamine] = useState(true);
-  const [exemptionThreshold, setExemptionThreshold] = useState(85);
-  const [phytopharmProtocol, setPhytopharmProtocol] = useState('Phytopharmaceutical Pilot Protocol (Schedule K)');
-  const [acceleratedDossier, setAcceleratedDossier] = useState(true);
-  const [nbaForm1Validation, setNbaForm1Validation] = useState(true);
-  const [sbbMandatoryFiling, setSbbMandatoryFiling] = useState(true);
-  const [scheduleJProhibitedClaims, setScheduleJProhibitedClaims] = useState(true);
-  const [objectionableAdAudit, setObjectionableAdAudit] = useState(true);
-
-  // Ingestion File Upload Simulation State
-  const [isUploading, setIsUploading] = useState(false);
-  const [sourcesList, setSourcesList] = useState([
-    {
-      id: 1,
-      name: 'Rasayanam_Ashwagandha_KSM66_Specs.pdf',
-      icon: FileText,
-      status: 'INDEXED',
-      statusClass: 'bg-emerald-50 text-[#123321] border border-[#10B981]/30',
-      date: '2026-09-09',
-      size: '2.4 MB'
-    },
-    {
-      id: 2,
-      name: 'Charaka_Samhita_Cikitsasthana_Ch1.json',
-      icon: Database,
-      status: 'KG_SYNCED',
-      statusClass: 'bg-[#E8EFE9] text-[#123321] border border-[#123321]/15',
-      date: '2026-09-08',
-      size: '412 KB'
-    },
-    {
-      id: 3,
-      name: 'AYUSH_Rule_158B_Gazette_2024.pdf',
-      icon: FileText,
-      status: 'INDEXED',
-      statusClass: 'bg-emerald-50 text-[#10B981] border border-[#10B981]/30',
-      date: '2026-09-07',
-      size: '1.8 MB'
-    }
-  ]);
-
-  // Modal State for Agent Actions
-  const [agentModalOpen, setAgentModalOpen] = useState(false);
-  const [agentModalTitle, setAgentModalTitle] = useState('');
-  const [agentModalDetails, setAgentModalDetails] = useState<any[]>([]);
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadData();
     loadAllProducts();
   }, [productId]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isProcessing]);
 
   const loadData = async () => {
     try {
@@ -112,14 +71,7 @@ export default function UnifiedProductConsolePage() {
       const prodData = await productApi.get(productId);
       setProduct(prodData);
     } catch (err) {
-      setProduct({
-        id: productId || 15,
-        name: 'Rasayanam Ashwagandha KSM-66',
-        dosage_form: 'CAPSULE // 600MG',
-        intended_use: 'Stress Adaptogen & Cortisol Modulation',
-        is_classical: false,
-        classical_source: 'Withania somnifera standardized root extract'
-      });
+      setProduct(getFallbackProduct(productId));
     } finally {
       setLoading(false);
     }
@@ -128,531 +80,612 @@ export default function UnifiedProductConsolePage() {
   const loadAllProducts = async () => {
     try {
       const prods = await productApi.getAll();
-      if (prods && prods.length > 0) setAllProducts(prods);
-      else setAllProducts(getFallbackProducts());
+      if (prods && prods.length > 0) {
+        setProductsList(prods);
+      } else {
+        setProductsList(getFallbackList());
+      }
     } catch (err) {
-      setAllProducts(getFallbackProducts());
+      setProductsList(getFallbackList());
     }
   };
 
-  const getFallbackProducts = () => [
-    { id: 15, name: 'Rasayanam Ashwagandha KSM-66', dosage_form: 'CAPSULE // 600MG', is_classical: false },
-    { id: 16, name: 'Ashwagandha Ghan Vati', dosage_form: 'TABLET // 500MG', is_classical: true },
-    { id: 17, name: 'Triphala Guggulu Vati', dosage_form: 'GUTIKA // VATI', is_classical: true },
-    { id: 18, name: 'CurcuShield Extract 95%', dosage_form: 'EXTRACT // DROPS', is_classical: false }
+  const getFallbackProduct = (id: number) => {
+    const list = getFallbackList();
+    const found = list.find((p) => p.id === id);
+    if (found) return found;
+    return {
+      id: id || 3,
+      name: 'Triphala Churna',
+      dosage_form: 'Powder',
+      is_classical: true,
+      description: 'A powdered herbal formulation containing Amalaki, Bibhitaki, and Haritaki prepared according to stated classical Ayurvedic texts.',
+      intended_use: 'Traditional digestive and general wellness support.'
+    };
+  };
+
+  const getFallbackList = () => [
+    { id: 1, name: 'AshwaCalm capsules', dosage_form: 'Capsule', is_classical: false },
+    { id: 3, name: 'Triphala Churna', dosage_form: 'Powder', is_classical: true, description: 'A powdered herbal formulation containing Amalaki, Bibhitaki, and Haritaki prepared according to stated classical Ayurvedic texts.', intended_use: 'Traditional digestive and general wellness support.' },
+    { id: 15, name: 'Rasayanam Ashwagandha KSM-66', dosage_form: 'Capsule', is_classical: false },
+    { id: 4, name: "Pratham's Churna", dosage_form: 'Powder', is_classical: true },
+    { id: 5, name: "Pratham's Herbal Capsules", dosage_form: 'Tablet', is_classical: false }
   ];
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setIsUploading(true);
+  const filteredProducts = productsList.filter((p) =>
+    p.name.toLowerCase().includes(searchFilter.toLowerCase())
+  );
 
-      setTimeout(() => {
-        setIsUploading(false);
-        setSourcesList((prev) => [
-          {
-            id: Date.now(),
-            name: file.name,
-            icon: FileText,
-            status: 'INDEXED',
-            statusClass: 'bg-emerald-50 text-[#123321] border border-[#10B981]/30',
-            date: new Date().toISOString().split('T')[0],
-            size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`
-          },
-          ...prev
-        ]);
-      }, 1100);
-    }
+  const handleSelectSuggestedQuery = (promptText: string) => {
+    setInputPrompt(promptText);
+    triggerAgentResponse(promptText);
   };
 
-  const handleReindex = () => {
-    setReindexing(true);
+  const handleSendPrompt = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputPrompt.trim() || isProcessing) return;
+    const text = inputPrompt.trim();
+    setInputPrompt('');
+    triggerAgentResponse(text);
+  };
+
+  const triggerAgentResponse = (userText: string) => {
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST';
+    const userMsg: Message = {
+      id: `user-${Date.now()}`,
+      sender: 'user',
+      text: userText,
+      timestamp: nowTime
+    };
+
+    setMessages((prev) => [...prev, userMsg]);
+    setIsProcessing(true);
+
     setTimeout(() => {
-      setReindexing(false);
-      alert(`Re-indexing pipeline complete for ${product?.name}. 12 Pinecone vector chunks updated.`);
-    }, 1200);
+      const prodName = product?.name || 'Triphala Churna';
+      const isClassical = product?.is_classical ?? true;
+
+      const agentMsg: Message = {
+        id: `agent-${Date.now()}`,
+        sender: 'agent',
+        text: isClassical
+          ? `Grounded assessment for ${prodName}: Under Section 3(p) of the Indian Patents Act 1970, classical formulations documented in traditional Samhitas (Charaka, Sushruta, AFI) are strictly non-patentable as public domain knowledge. However, process standardization or novel synergistic delivery mechanisms may qualify for process claims.`
+          : `Grounded assessment for ${prodName}: Under Rule 158B Sub-clause 2, proprietary formulation routes require safety pilot studies or Schedule K phytopharmaceutical documentation prior to commercial licensing.`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
+        confidence: 'CONFIDENCE: 94% // CITATION GROUNDING: VERIFIED',
+        points: [
+          'Section 3(p) Exclusion: Public domain classical recipe protected against monopolistic patent claims.',
+          'Rule 158B Exemption: Classical AFI route grants expedited SLA licensing approval.',
+          'NBA Form-1 Mandate: Biological raw material sourcing requires National Biodiversity Authority clearance prior to commercial launch.'
+        ],
+        citations: [
+          {
+            title: 'Rule 158B(1) — Drugs & Cosmetics Rules, 1945',
+            ref: 'Gazette Ref: GSR 560(E)',
+            snippet: 'Proof of safety and effectiveness requirements for Ayurveda, Siddha, and Unani formulations.'
+          },
+          {
+            title: 'TKDL Samhita Prior-Art AK11/204',
+            ref: 'Ayurvedic Formulary of India (AFI)',
+            snippet: 'Prior-art reference documenting classical ingredients and ratio in Sharangdhara Samhita.'
+          }
+        ]
+      };
+
+      setMessages((prev) => [...prev, agentMsg]);
+      setIsProcessing(false);
+    }, 1100);
   };
 
-  const handleOpenAgentAction = (moduleKey: string) => {
-    if (moduleKey === 'patent') {
-      setAgentModalTitle('INSPECT EXCLUSIONS // SECTION 3(p)');
-      setAgentModalDetails([
-        { key: 'Samhita Corpus Matches', val: '14 Records in Charaka Samhita Vol II' },
-        { key: 'Novelty Assessment', val: 'Non-patentable traditional formulation under Section 3(p)' },
-        { key: 'Recommended Strategy', val: 'File process patent for proprietary aqueous extraction matrix' }
-      ]);
-    } else if (moduleKey === 'licensing') {
-      setAgentModalTitle('CONFIGURE FORMS // RULE 158B');
-      setAgentModalDetails([
-        { key: 'License Application', val: 'Form 25-D AYUSH State Licensing Authority' },
-        { key: 'Clinical Exemption', val: 'Schedule K Phytopharmaceutical Pilot Protocol Active' },
-        { key: 'Heavy Metals Protocol', val: 'API Vol. 1 Standard Passed (Pb < 10ppm, As < 3ppm)' }
-      ]);
-    } else if (moduleKey === 'abs') {
-      setAgentModalTitle('SOURCING CHECKLIST // BIODIVERSITY ACT');
-      setAgentModalDetails([
-        { key: 'Botanical Source', val: 'Withania somnifera (L.) Dunal (Mandla, MP)' },
-        { key: 'Form-1 Sourcing Status', val: 'Submitted to National Biodiversity Authority Chennai' },
-        { key: 'Royalty Obligations', val: '0.1% to 0.5% FOB Commercial Sales Fee' }
-      ]);
-    } else if (moduleKey === 'magic') {
-      setAgentModalTitle('REVIEW COPY VIOLATIONS // DMR ACT');
-      setAgentModalDetails([
-        { key: 'Label Claim Flag 1', val: 'PROHIBITED: "Cures Chronic Stress & Insomnia"' },
-        { key: 'Label Claim Flag 2', val: 'PROHIBITED: "Guaranteed Reversal of Fatigue"' },
-        { key: 'Compliance Wording', val: 'Rephrase to: "Supports Natural Stress Resistance & Vitality"' }
-      ]);
-    }
-    setAgentModalOpen(true);
+  const toggleCitation = (id: string) => {
+    setCitationsExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleReRunAudit = () => {
+    setReauditing(true);
+    setTimeout(() => {
+      setReauditing(false);
+      alert(`Classification audit refreshed for ${product?.name}. All 4 institutional guardrails verified.`);
+    }, 1000);
   };
 
   if (loading) {
     return (
       <ProtectedRoute>
-        <div className="min-h-screen flex flex-col items-center justify-center space-y-3 text-[#123321]">
+        <div className="h-screen flex flex-col items-center justify-center space-y-3 text-[#123321] bg-[#F7F4EC]">
           <div className="w-8 h-8 border-2 border-[#123321] border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-mono font-bold">Initializing Unified Architecture Console...</p>
+          <p className="text-xs font-mono font-bold">Loading Workstation Console...</p>
         </div>
       </ProtectedRoute>
     );
   }
 
+  const activeProductName = product?.name || 'Triphala Churna';
+  const isClassical = product?.is_classical ?? true;
+
   return (
     <ProtectedRoute>
-      {/* Global RAG Top Sliding Drawer */}
-      <GlobalRAGDrawer 
-        isOpen={ragDrawerOpen} 
-        onClose={() => setRagDrawerOpen(false)}
-        productName={product?.name}
-      />
-
-      {/* Main Single-Column Stacked Workspace Container */}
-      <div className="min-h-screen p-6 sm:p-8 max-w-7xl mx-auto space-y-8 text-[#14281D]">
+      <div className="h-screen w-full flex flex-col bg-[#F7F4EC] text-[#123321] overflow-hidden">
         
         {/* ========================================================================= */}
-        {/* HEADER CONTEXT STRIP & GLOBAL RAG ASSISTANT TRIGGER */}
+        {/* 1. TOP HEADER & STATUTORY ACTION STRIP */}
         {/* ========================================================================= */}
-        <div className="space-y-4">
+        <header className="h-14 bg-[#F7F4EC]/90 backdrop-blur-md border-b border-[#123321]/10 px-6 flex items-center justify-between shrink-0 z-40">
           
-          {/* Breadcrumb Path */}
-          <div className="flex items-center space-x-2 text-xs font-mono text-[#123321]/60">
-            <Link href="/" className="hover:text-[#123321] transition">Workspaces</Link>
-            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-            <span>Formulations</span>
-            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-            <span className="text-[#123321] font-bold">{product.name}</span>
-            <span className="px-2.5 py-0.5 text-[10px] font-bold font-mono bg-[#123321]/10 text-[#123321] border border-[#123321]/20 rounded">
-              {product.is_classical ? '[CLASSICAL AFI]' : '[PROPRIETARY]'}
+          {/* Left Route & Status */}
+          <div className="flex items-center space-x-3">
+            <span className="font-mono text-xs font-semibold text-[#123321] tracking-wider uppercase">
+              IP-SAKTI <span className="text-[#10B981]">//</span> AYURVEDA IP ASSISTANT
             </span>
-          </div>
-
-          {/* Title Strip Header Container */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/90 backdrop-blur-md p-6 rounded-2xl border border-[#123321]/12 shadow-xs">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#123321] font-sans">
-                Regulatory & Intellectual Property Architecture
-              </h1>
-              <p className="text-xs text-[#123321]/80 mt-1 max-w-2xl leading-relaxed font-sans">
-                Multi-agent cross-referencing engine: AYUSH Rule 158B, Section 3(p) TKDL Corpus exclusions, and National Biodiversity Authority statutory sourcing.
-              </p>
-            </div>
-
-            {/* Header Action Group */}
-            <div className="flex items-center space-x-2 shrink-0">
-              <button
-                onClick={() => setRagDrawerOpen(true)}
-                className="bg-[#10B981]/15 text-[#10B981] hover:bg-[#10B981] hover:text-[#123321] border border-[#10B981]/30 px-4 py-2 rounded-lg text-xs font-mono font-bold transition flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <Bot className="w-4 h-4 stroke-[1.5]" />
-                <span>Open RAG Assistant</span>
-              </button>
-
-              <button
-                onClick={() => handleOpenAgentAction('licensing')}
-                className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#E8EFE9] border border-[#123321]/15 text-xs font-medium text-[#123321] transition flex items-center gap-1.5 cursor-pointer font-mono"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 stroke-[1.5]" />
-                <span>Agent Parameters</span>
-              </button>
-
-              <button
-                onClick={() => alert(`Exporting Assessment JSON/PDF for ${product.name}...`)}
-                className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#E8EFE9] border border-[#123321]/15 text-xs font-medium text-[#123321] transition flex items-center gap-1.5 cursor-pointer font-mono"
-              >
-                <FileDown className="w-3.5 h-3.5 stroke-[1.5]" />
-                <span>Export Assessment (JSON/PDF)</span>
-              </button>
-
-              <button
-                onClick={handleReindex}
-                disabled={reindexing}
-                className="bg-[#123321] text-white px-4 py-2 rounded-lg text-xs font-medium hover:bg-[#1B4D31] flex items-center gap-2 shadow-sm transition cursor-pointer active:scale-95 font-mono"
-              >
-                <Workflow className="w-3.5 h-3.5 text-[#10B981]" />
-                <span>{reindexing ? 'Re-indexing...' : 'Re-index Formulation'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* ========================================================================= */}
-        {/* SECTION 1: MULTI-AGENT RAG EXECUTION TOPOLOGY (DAG GRAPH) */}
-        {/* ========================================================================= */}
-        <DAGGraphVisualizer />
-
-        {/* ========================================================================= */}
-        {/* SECTION 2: ACTIVE KNOWLEDGE BASE & INGESTION TARGET */}
-        {/* ========================================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          
-          {/* Document & Statutory Ingestion Target (5 cols) */}
-          <div className="lg:col-span-5 bg-white/80 rounded-2xl border border-dashed border-[#123321]/20 p-6 flex flex-col items-center justify-center text-center shadow-sm hover:border-[#10B981] transition-colors cursor-pointer group">
-            <label className="w-full cursor-pointer">
-              <input 
-                type="file" 
-                onChange={handleFileUpload}
-                accept=".pdf,.txt,.json"
-                className="hidden" 
-              />
-              <div className="w-11 h-11 rounded-full bg-[#E8EFE9] text-[#123321] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform mx-auto">
-                <Upload className="w-5 h-5 stroke-[1.5]" />
-              </div>
-              <h3 className="text-sm font-semibold text-[#123321] font-sans">
-                {isUploading ? 'Ingesting Dossier File...' : 'Ingest Formulation Dossier or Classical Text'}
-              </h3>
-              <p className="text-xs text-[#123321]/60 font-mono mt-1">
-                PDF, TXT, or scanned Samhita folio (OCR enabled, max 25MB)
-              </p>
-            </label>
-          </div>
-
-          {/* Active Formulation Corpus Table (7 cols) */}
-          <div className="lg:col-span-7 bg-white/90 rounded-2xl border border-[#123321]/12 p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between border-b border-[#123321]/10 pb-2">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#123321]/80">
-                ACTIVE KNOWLEDGE BASE // {sourcesList.length} INDEXED SOURCES
-              </span>
-              <span className="text-[10px] font-mono text-[#10B981] font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" /> SYNCED
+            <div className="flex items-center space-x-2">
+              <span className="text-xs font-bold text-[#123321]">{activeProductName}</span>
+              <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-[#E8EFE9] text-[#123321] border border-[#123321]/15 rounded">
+                {isClassical ? '[CLASSICAL AFI]' : '[PROPRIETARY]'}
               </span>
             </div>
-
-            <div className="divide-y divide-[#123321]/08 text-xs font-mono">
-              {sourcesList.map((src) => {
-                const IconComp = src.icon;
-                return (
-                  <div key={src.id} className="py-2.5 flex items-center justify-between hover:bg-[#F7F4EC]/60 transition px-2 rounded-lg">
-                    <div className="flex items-center gap-3 truncate">
-                      <div className="w-7 h-7 rounded-lg bg-[#E8EFE9] text-[#123321] flex items-center justify-center shrink-0">
-                        <IconComp className="w-3.5 h-3.5 stroke-[1.5]" />
-                      </div>
-                      <div className="truncate">
-                        <p className="font-semibold text-[#123321] text-xs truncate">{src.name}</p>
-                        <p className="text-[10px] text-[#123321]/50">{src.date} | {src.size}</p>
-                      </div>
-                    </div>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${src.statusClass}`}>
-                      {src.status}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
           </div>
 
-        </div>
-
-        {/* ========================================================================= */}
-        {/* SECTION 3: AGENT MATRIX & CONFIGURATION PANEL (4 CARDS) */}
-        {/* ========================================================================= */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between border-b border-[#123321]/10 pb-2">
-            <h3 className="font-mono text-xs font-bold text-[#123321] uppercase tracking-wider">
-              Agent Matrix & Configuration Parameters
-            </h3>
-            <span className="text-[11px] font-mono text-[#123321]/60">
-              4 Active Regulatory Guardrail Control Modules
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            {/* Module 1: Section 3(p) Patentability Guardrail */}
-            <div className="bg-white/90 backdrop-blur-md p-6 rounded-2xl border border-[#123321]/12 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded bg-[#FEF2F2] text-[#C2410C] flex items-center justify-center">
-                    <ShieldAlert className="w-4 h-4 stroke-[1.25]" />
-                  </div>
-                  <h4 className="font-mono text-xs font-bold text-[#123321] uppercase">
-                    Section 3(p) Patentability Guardrail
-                  </h4>
-                </div>
-                <span className="font-mono text-[10px] font-bold text-[#C2410C] bg-[#FEF2F2] px-2.5 py-0.5 rounded border border-[#C2410C]/20">
-                  FLAGGED
-                </span>
-              </div>
-
-              <div className="space-y-2.5 pt-1">
-                <label className="flex items-center justify-between text-xs font-mono text-[#123321] cursor-pointer">
-                  <span>Cross-examine TKDL Samhita Corpus</span>
-                  <input 
-                    type="checkbox" 
-                    checked={tkdlCrossExamine}
-                    onChange={(e) => setTkdlCrossExamine(e.target.checked)}
-                    className="accent-[#123321] w-4 h-4 cursor-pointer"
-                  />
-                </label>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] font-mono text-[#123321]/70">
-                    <span>Confidence Threshold Slider:</span>
-                    <span className="font-bold text-[#123321]">{exemptionThreshold}% Cutoff</span>
-                  </div>
-                  <input 
-                    type="range"
-                    min="50"
-                    max="99"
-                    value={exemptionThreshold}
-                    onChange={(e) => setExemptionThreshold(Number(e.target.value))}
-                    className="w-full accent-[#123321] cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              <div className="bg-[#FEF2F2] border border-[#C2410C]/20 p-2.5 rounded-lg text-[11px] font-mono text-[#C2410C]">
-                <span className="font-bold block">REAL-TIME DIAGNOSTIC:</span>
-                Classical formulation overlap detected in Charaka Samhita Vol II.
-              </div>
-
-              <button
-                onClick={() => handleOpenAgentAction('patent')}
-                className="font-mono text-xs font-bold text-[#123321] hover:text-[#10B981] transition cursor-pointer block"
-              >
-                Inspect Exclusions (14 Records) &rarr;
-              </button>
-            </div>
-
-            {/* Module 2: Rule 158B Regulatory Licensing Engine */}
-            <div className="bg-white/90 backdrop-blur-md p-6 rounded-2xl border border-[#123321]/12 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded bg-[#E8EFE9] text-[#123321] flex items-center justify-center">
-                    <Layers className="w-4 h-4 stroke-[1.25]" />
-                  </div>
-                  <h4 className="font-mono text-xs font-bold text-[#123321] uppercase">
-                    Rule 158B Licensing Engine
-                  </h4>
-                </div>
-                <span className="font-mono text-[10px] font-bold text-[#10B981] bg-[#10B981]/15 px-2.5 py-0.5 rounded border border-[#10B981]/30">
-                  ACTIVE
-                </span>
-              </div>
-
-              <div className="space-y-2.5 pt-1">
-                <div className="space-y-1">
-                  <span className="text-[11px] font-mono text-[#123321]/70 block">Licensing Pathway Protocol:</span>
-                  <select 
-                    value={phytopharmProtocol}
-                    onChange={(e) => setPhytopharmProtocol(e.target.value)}
-                    className="w-full p-1.5 text-xs font-mono bg-white border border-[#123321]/20 rounded outline-none focus:border-[#123321]"
-                  >
-                    <option>Phytopharmaceutical Pilot Protocol (Schedule K)</option>
-                    <option>Classical AFI Exemption Sub-rule (1)</option>
-                    <option>Proprietary Patent & Proprietary (P&P) Route</option>
-                  </select>
-                </div>
-
-                <label className="flex items-center justify-between text-xs font-mono text-[#123321] cursor-pointer pt-1">
-                  <span>Accelerated Safety Dossier Generation</span>
-                  <input 
-                    type="checkbox" 
-                    checked={acceleratedDossier}
-                    onChange={(e) => setAcceleratedDossier(e.target.checked)}
-                    className="accent-[#123321] w-4 h-4 cursor-pointer"
-                  />
-                </label>
-              </div>
-
-              <div className="bg-[#E8EFE9] border border-[#123321]/15 p-2.5 rounded-lg text-[11px] font-mono text-[#123321]">
-                <span className="font-bold block">REAL-TIME DIAGNOSTIC:</span>
-                Clinical safety evidence required under Subsection (b).
-              </div>
-
-              <button
-                onClick={() => handleOpenAgentAction('licensing')}
-                className="font-mono text-xs font-bold text-[#123321] hover:text-[#10B981] transition cursor-pointer block"
-              >
-                Configure Required Forms &rarr;
-              </button>
-            </div>
-
-            {/* Module 3: Biodiversity Act (NBA / SBB) ABS Sourcing */}
-            <div className="bg-white/90 backdrop-blur-md p-6 rounded-2xl border border-[#123321]/12 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded bg-[#E8EFE9] text-[#123321] flex items-center justify-center">
-                    <GitFork className="w-4 h-4 stroke-[1.25]" />
-                  </div>
-                  <h4 className="font-mono text-xs font-bold text-[#123321] uppercase">
-                    Biodiversity Act (NBA / SBB) ABS
-                  </h4>
-                </div>
-                <span className="font-mono text-[10px] font-bold text-[#10B981] bg-[#10B981]/15 px-2.5 py-0.5 rounded border border-[#10B981]/30">
-                  CLEAR
-                </span>
-              </div>
-
-              <div className="space-y-2.5 pt-1">
-                <label className="flex items-center justify-between text-xs font-mono text-[#123321] cursor-pointer">
-                  <span>Form-1 Sourcing Validation</span>
-                  <input 
-                    type="checkbox" 
-                    checked={nbaForm1Validation}
-                    onChange={(e) => setNbaForm1Validation(e.target.checked)}
-                    className="accent-[#123321] w-4 h-4 cursor-pointer"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between text-xs font-mono text-[#123321] cursor-pointer">
-                  <span>State Biodiversity Board (SBB) Mandatory Filing</span>
-                  <input 
-                    type="checkbox" 
-                    checked={sbbMandatoryFiling}
-                    onChange={(e) => setSbbMandatoryFiling(e.target.checked)}
-                    className="accent-[#123321] w-4 h-4 cursor-pointer"
-                  />
-                </label>
-              </div>
-
-              <div className="bg-[#E8EFE9] border border-[#123321]/15 p-2.5 rounded-lg text-[11px] font-mono text-[#123321]">
-                <span className="font-bold block">REAL-TIME DIAGNOSTIC:</span>
-                Commercial utilization trigger active. Form-1 submitted.
-              </div>
-
-              <button
-                onClick={() => handleOpenAgentAction('abs')}
-                className="font-mono text-xs font-bold text-[#123321] hover:text-[#10B981] transition cursor-pointer block"
-              >
-                View Sourcing Checklist &rarr;
-              </button>
-            </div>
-
-            {/* Module 4: Therapeutic Label & Magic Remedies Scanner */}
-            <div className="bg-white/90 backdrop-blur-md p-6 rounded-2xl border border-[#123321]/12 shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded bg-[#FEF2F2] text-[#C2410C] flex items-center justify-center">
-                    <FileCheck className="w-4 h-4 stroke-[1.25]" />
-                  </div>
-                  <h4 className="font-mono text-xs font-bold text-[#123321] uppercase">
-                    Label & Magic Remedies Scanner
-                  </h4>
-                </div>
-                <span className="font-mono text-[10px] font-bold text-[#C2410C] bg-[#FEF2F2] px-2.5 py-0.5 rounded border border-[#C2410C]/20">
-                  2 CLAIMS FLAGGED
-                </span>
-              </div>
-
-              <div className="space-y-2.5 pt-1">
-                <label className="flex items-center justify-between text-xs font-mono text-[#123321] cursor-pointer">
-                  <span>Schedule J Prohibited Disease Claims</span>
-                  <input 
-                    type="checkbox" 
-                    checked={scheduleJProhibitedClaims}
-                    onChange={(e) => setScheduleJProhibitedClaims(e.target.checked)}
-                    className="accent-[#123321] w-4 h-4 cursor-pointer"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between text-xs font-mono text-[#123321] cursor-pointer">
-                  <span>Advertisements (Objectionable) Audit</span>
-                  <input 
-                    type="checkbox" 
-                    checked={objectionableAdAudit}
-                    onChange={(e) => setObjectionableAdAudit(e.target.checked)}
-                    className="accent-[#123321] w-4 h-4 cursor-pointer"
-                  />
-                </label>
-              </div>
-
-              <div className="bg-[#FEF2F2] border border-[#C2410C]/20 p-2.5 rounded-lg text-[11px] font-mono text-[#C2410C]">
-                <span className="font-bold block">REAL-TIME DIAGNOSTIC:</span>
-                2 claims flagged for mandatory clinical disclaimer.
-              </div>
-
-              <button
-                onClick={() => handleOpenAgentAction('magic')}
-                className="font-mono text-xs font-bold text-[#C2410C] hover:text-[#123321] transition cursor-pointer block"
-              >
-                Review Copy Violations &rarr;
-              </button>
-            </div>
-
-          </div>
-        </div>
-
-        {/* ========================================================================= */}
-        {/* SECTION 4: INSTITUTIONAL GUARDRAIL HEALTH & STATUTORY COMPLIANCE */}
-        {/* ========================================================================= */}
-        <div className="bg-[#123321] text-white p-6 sm:p-8 rounded-2xl border border-[#10B981]/30 shadow-md flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-[#10B981] stroke-[1.5]" />
-              <h3 className="font-mono text-sm font-bold text-[#A7F3D0] uppercase">
-                Institutional Guardrail Health // {product.name}
-              </h3>
-            </div>
-            <p className="text-xs text-[#E8EFE9]/80 max-w-xl font-sans">
-              Rule 158B Phytopharmaceutical classification verified. Schedule K safety documentation protocol ready for AYUSH State Licensing Authority submission.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              onClick={() => alert(`Exporting Full Assessment PDF for ${product.name}...`)}
-              className="px-6 py-3 bg-[#10B981] hover:bg-white text-[#123321] font-mono font-bold text-xs rounded-xl transition shadow-xs cursor-pointer flex items-center gap-2"
+          {/* Right Action Button Cluster */}
+          <div className="flex items-center space-x-3">
+            <Link
+              href={`/products/${productId}/roadmap`}
+              className="bg-white/80 border border-[#123321]/15 text-[#123321] px-3.5 py-1.5 rounded-full text-xs font-medium hover:bg-white transition flex items-center gap-1.5 shadow-2xs"
             >
-              <Download className="w-4 h-4 stroke-[1.5]" />
-              <span>[ Export Full Assessment PDF → ]</span>
-            </button>
+              <Compass className="w-3.5 h-3.5 stroke-[1.5]" />
+              <span>Regulatory Roadmap</span>
+            </Link>
+
+            <Link
+              href={`/products/${productId}/risk-scan`}
+              className="bg-[#123321]/5 text-[#123321] border border-[#123321]/20 px-3.5 py-1.5 rounded-full text-xs font-medium hover:bg-[#123321]/10 transition flex items-center gap-1.5 shadow-2xs"
+            >
+              <ShieldAlert className="w-3.5 h-3.5 stroke-[1.5] text-[#C2410C]" />
+              <span>Scan Compliance Risks</span>
+            </Link>
+
+            <Link
+              href={`/products/${productId}/ip-strategy`}
+              className="bg-[#123321] text-white px-4 py-1.5 rounded-full text-xs font-medium hover:bg-[#1B4D31] flex items-center gap-1.5 shadow-sm transition active:scale-95"
+            >
+              <FileText className="w-3.5 h-3.5 stroke-[1.5] text-[#10B981]" />
+              <span>Build IP Strategy</span>
+            </Link>
           </div>
+        </header>
+
+        {/* ========================================================================= */}
+        {/* 2. MAIN 3-COLUMN WORKSTATION LAYOUT */}
+        {/* ========================================================================= */}
+        <div className="flex-1 flex overflow-hidden h-[calc(100vh-3.5rem)]">
+          
+          {/* ======================================================================= */}
+          {/* LEFT DOSSIER & FORMULATION DRAWER (240px Width) */}
+          {/* ======================================================================= */}
+          <aside className="w-60 border-r border-[#123321]/10 bg-[#F7F4EC]/50 flex flex-col p-4 space-y-4 overflow-y-auto shrink-0">
+            
+            {/* Primary Ingestion Action */}
+            <Link
+              href="/products/new"
+              className="bg-[#123321] text-white py-2 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-2 shadow-sm hover:bg-[#1B4D31] transition-colors"
+            >
+              <Plus className="w-4 h-4 stroke-[1.5]" />
+              <span>New Product Audit</span>
+            </Link>
+
+            {/* Search Input */}
+            <div className="bg-white/80 border border-[#123321]/15 rounded-lg px-2.5 py-1.5 text-xs text-[#123321] flex items-center gap-2 focus-within:border-[#123321] transition">
+              <Search className="w-3.5 h-3.5 text-[#123321]/40 shrink-0" />
+              <input
+                type="text"
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                placeholder="Search Products..."
+                className="bg-transparent text-xs text-[#123321] placeholder-[#123321]/40 focus:outline-none w-full font-mono"
+              />
+            </div>
+
+            {/* Product List Section */}
+            <div className="space-y-2 flex-1">
+              <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#123321]/50 px-1">
+                YOUR PRODUCTS ({productsList.length})
+              </div>
+
+              <div className="space-y-1">
+                {filteredProducts.map((p) => {
+                  const isActive = p.id === productId;
+                  return (
+                    <Link
+                      key={p.id}
+                      href={`/products/${p.id}`}
+                      className={`block rounded-lg px-2.5 py-2 text-xs transition ${
+                        isActive
+                          ? 'bg-[#E8EFE9] text-[#123321] font-semibold border-l-2 border-[#123321] rounded-r-lg shadow-2xs'
+                          : 'text-[#123321]/70 hover:text-[#123321] hover:bg-white/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="truncate pr-1">{p.name}</span>
+                        <span className="text-[9px] font-mono text-[#123321]/60 bg-[#123321]/08 px-1.5 py-0.5 rounded shrink-0">
+                          {p.dosage_form || 'Powder'}
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Session Profile Dock Footer */}
+            <div className="pt-3 border-t border-[#123321]/10 text-[10px] font-mono text-[#123321]/60 flex items-center justify-between">
+              <span>RAG Mesh: v2.4</span>
+              <span className="text-[#10B981] font-bold">● Sync</span>
+            </div>
+          </aside>
+
+          {/* ======================================================================= */}
+          {/* CENTER CONVERSATIONAL & INQUIRY CONSOLE (Main Interactive Stage) */}
+          {/* ======================================================================= */}
+          <main 
+            className="flex-1 h-full flex flex-col p-6 overflow-y-auto relative bg-[#F7F4EC]/30"
+            style={{
+              backgroundImage: 'radial-gradient(rgba(18, 51, 33, 0.08) 1px, transparent 0)',
+              backgroundSize: '24px 24px'
+            }}
+          >
+            {/* Regulatory Agent Notification Banner */}
+            <div className="bg-[#123321] text-white rounded-xl p-3.5 flex items-center justify-between shadow-sm mb-6 shrink-0">
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-lg bg-[#10B981]/20 text-[#10B981] flex items-center justify-center">
+                  <Workflow className="w-4 h-4 stroke-[1.5]" />
+                </div>
+                <div>
+                  <h2 className="text-xs font-semibold">Regulatory & IP Assistant</h2>
+                  <p className="text-[10px] text-white/70 font-mono">
+                    Formulation Context: {activeProductName}
+                  </p>
+                </div>
+              </div>
+
+              <span className="bg-white/10 text-[#10B981] text-[10px] px-2 py-0.5 rounded border border-[#10B981]/30 font-mono flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
+                Agentic RAG Active
+              </span>
+            </div>
+
+            {/* Empty Lead State & Suggested Inquiries */}
+            {messages.length === 0 && (
+              <div className="space-y-6 my-auto max-w-2xl mx-auto text-center">
+                
+                {/* Center Emblem */}
+                <div className="w-12 h-12 rounded-full bg-[#E8EFE9] text-[#123321] flex items-center justify-center mx-auto mb-3 border border-[#123321]/10 shadow-2xs">
+                  <Scale className="w-6 h-6 stroke-[1.25]" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-xl font-semibold text-[#123321] tracking-tight">
+                    Ask about {activeProductName}
+                  </h3>
+                  <p className="text-xs text-[#123321]/70 leading-relaxed max-w-lg mx-auto">
+                    Query our agentic legal RAG assistant to verify Section 3(p) TKDL exclusions, Rule 158B documentation mandates, and National Biodiversity Authority compliance.
+                  </p>
+                </div>
+
+                {/* Suggested Regulatory Inquiries (2x2 Matrix) */}
+                <div className="space-y-3 pt-2">
+                  <div className="text-[10px] font-mono font-bold tracking-wider text-[#123321]/60 uppercase">
+                    // SUGGESTED REGULATORY INQUIRIES
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+                    
+                    {/* Card 1 */}
+                    <button
+                      onClick={() => handleSelectSuggestedQuery(`Can ${activeProductName} be patented under Section 3(p) of the Indian Patents Act, or is it excluded as traditional knowledge?`)}
+                      className="bg-white/90 border border-[#123321]/15 rounded-xl p-4 shadow-xs hover:border-[#10B981] hover:shadow-md transition-all cursor-pointer text-left space-y-1.5 group"
+                    >
+                      <div className="flex items-center space-x-2 text-xs font-bold text-[#123321] group-hover:text-[#10B981] transition">
+                        <ShieldAlert className="w-4 h-4 text-[#10B981] stroke-[1.5]" />
+                        <span>Section 3(p) Patentability</span>
+                      </div>
+                      <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans">
+                        Can this formulation be patented under Section 3(p) of the Indian Patents Act, or is it excluded as traditional knowledge?
+                      </p>
+                    </button>
+
+                    {/* Card 2 */}
+                    <button
+                      onClick={() => handleSelectSuggestedQuery(`What specific clinical safety and regulatory dossier documents are required under Rule 158B for ${activeProductName}?`)}
+                      className="bg-white/90 border border-[#123321]/15 rounded-xl p-4 shadow-xs hover:border-[#10B981] hover:shadow-md transition-all cursor-pointer text-left space-y-1.5 group"
+                    >
+                      <div className="flex items-center space-x-2 text-xs font-bold text-[#123321] group-hover:text-[#10B981] transition">
+                        <FileText className="w-4 h-4 text-[#123321] stroke-[1.5]" />
+                        <span>Rule 158B Dossier Requirements</span>
+                      </div>
+                      <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans">
+                        What specific clinical safety and regulatory dossier documents are required under Rule 158B of the Drugs and Cosmetics Rules?
+                      </p>
+                    </button>
+
+                    {/* Card 3 */}
+                    <button
+                      onClick={() => handleSelectSuggestedQuery(`Does ${activeProductName} involve biological resources requiring National Biodiversity Authority (NBA) approval and ABS agreements?`)}
+                      className="bg-white/90 border border-[#123321]/15 rounded-xl p-4 shadow-xs hover:border-[#10B981] hover:shadow-md transition-all cursor-pointer text-left space-y-1.5 group"
+                    >
+                      <div className="flex items-center space-x-2 text-xs font-bold text-[#123321] group-hover:text-[#10B981] transition">
+                        <GitBranch className="w-4 h-4 text-[#123321] stroke-[1.5]" />
+                        <span>NBA Access & Benefit-Sharing</span>
+                      </div>
+                      <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans">
+                        Does this formulation involve biological resources requiring National Biodiversity Authority (NBA) approval and ABS agreements?
+                      </p>
+                    </button>
+
+                    {/* Card 4 */}
+                    <button
+                      onClick={() => handleSelectSuggestedQuery(`Audit the therapeutic claims of ${activeProductName} against the Drugs and Magic Remedies (Objectionable Advertisements) Act.`)}
+                      className="bg-white/90 border border-[#123321]/15 rounded-xl p-4 shadow-xs hover:border-[#10B981] hover:shadow-md transition-all cursor-pointer text-left space-y-1.5 group"
+                    >
+                      <div className="flex items-center space-x-2 text-xs font-bold text-[#123321] group-hover:text-[#10B981] transition">
+                        <Scale className="w-4 h-4 text-[#123321] stroke-[1.5]" />
+                        <span>Drugs & Magic Remedies Pre-Audit</span>
+                      </div>
+                      <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans">
+                        Audit the therapeutic claims against the Drugs and Magic Remedies (Objectionable Advertisements) Act.
+                      </p>
+                    </button>
+
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Chat Transcript Stream */}
+            {messages.length > 0 && (
+              <div className="space-y-5 flex-1 mb-6">
+                {messages.map((msg) => (
+                  <div key={msg.id} className="space-y-2">
+                    {msg.sender === 'user' ? (
+                      /* User Bubble */
+                      <div className="ml-auto max-w-[85%] space-y-1">
+                        <div className="bg-[#123321] text-white text-xs leading-relaxed px-5 py-3.5 rounded-2xl rounded-tr-none shadow-xs font-normal">
+                          {msg.text}
+                        </div>
+                        <p className="text-[10px] text-[#123321]/50 font-mono text-right pr-1">
+                          {msg.timestamp}
+                        </p>
+                      </div>
+                    ) : (
+                      /* Agent Response Card */
+                      <div className="mr-auto max-w-[95%] space-y-2">
+                        <div className="bg-white/95 border border-[#123321]/15 rounded-2xl rounded-tl-none p-5 shadow-xs text-xs text-[#123321] space-y-3">
+                          
+                          {/* Confidence Telemetry */}
+                          {msg.confidence && (
+                            <span className="inline-block bg-emerald-50 text-[#123321] border border-[#10B981]/30 font-mono text-[10px] font-semibold px-2 py-0.5 rounded">
+                              {msg.confidence}
+                            </span>
+                          )}
+
+                          {/* Body Text */}
+                          <p className="leading-relaxed font-sans text-[#123321]/90">
+                            {msg.text}
+                          </p>
+
+                          {/* Bullet Points */}
+                          {msg.points && msg.points.length > 0 && (
+                            <div className="space-y-2 pt-1">
+                              {msg.points.map((pt, i) => (
+                                <div key={i} className="flex items-start gap-2 text-xs font-sans text-[#123321]/85">
+                                  <CheckSquare className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
+                                  <span>{pt}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Verifiable Citations Accordion */}
+                          {msg.citations && msg.citations.length > 0 && (
+                            <div className="pt-3 border-t border-[#123321]/10 space-y-2">
+                              <button
+                                onClick={() => toggleCitation(msg.id)}
+                                className="flex items-center justify-between w-full text-[11px] font-mono font-bold text-[#123321] hover:text-[#10B981] transition cursor-pointer"
+                              >
+                                <span>VERIFIABLE SOURCE CITATIONS ({msg.citations.length})</span>
+                                {citationsExpanded[msg.id] ? (
+                                  <ChevronUp className="w-3.5 h-3.5 stroke-[1.5]" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5 stroke-[1.5]" />
+                                )}
+                              </button>
+
+                              {citationsExpanded[msg.id] && (
+                                <div className="space-y-2 pt-1">
+                                  {msg.citations.map((cite, i) => (
+                                    <div 
+                                      key={i} 
+                                      className="bg-[#F7F4EC] border border-[#123321]/12 rounded-lg p-3 text-[11px] space-y-1 font-mono"
+                                    >
+                                      <div className="flex items-center justify-between text-[#123321] font-bold">
+                                        <span>{cite.title}</span>
+                                        <span className="text-[10px] text-[#10B981]">{cite.ref}</span>
+                                      </div>
+                                      <p className="text-[10px] text-[#123321]/70 font-sans leading-relaxed">
+                                        "{cite.snippet}"
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                        </div>
+
+                        <p className="text-[10px] text-[#123321]/50 font-mono pl-1">
+                          {msg.timestamp}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {isProcessing && (
+                  <div className="mr-auto max-w-[80%] bg-white border border-[#123321]/15 rounded-2xl rounded-tl-none p-4 shadow-xs flex items-center space-x-3 text-xs font-mono text-[#123321]">
+                    <div className="w-4 h-4 border-2 border-[#123321] border-t-transparent rounded-full animate-spin" />
+                    <span>Evaluating Section 3(p) TKDL corpus & Rule 158B guardrails...</span>
+                  </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
+            )}
+
+            {/* Docked Regulatory Prompt Bar */}
+            <div className="p-4 bg-[#F7F4EC]/95 border-t border-[#123321]/10 backdrop-blur-md sticky bottom-0 z-20 mt-auto rounded-xl shadow-xs">
+              <form onSubmit={handleSendPrompt} className="bg-white border border-[#123321]/20 rounded-xl px-4 py-2.5 flex items-center justify-between shadow-xs focus-within:border-[#123321] transition">
+                <input
+                  type="text"
+                  value={inputPrompt}
+                  onChange={(e) => setInputPrompt(e.target.value)}
+                  placeholder="Ask a regulatory or IP question (e.g. Can this formulation be patented under Section 3(p)?)..."
+                  className="bg-transparent text-xs font-mono text-[#123321] placeholder-[#123321]/40 focus:outline-none flex-1 px-1"
+                />
+                <button
+                  type="submit"
+                  disabled={!inputPrompt.trim() || isProcessing}
+                  className="w-7 h-7 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 cursor-pointer shrink-0 ml-2"
+                >
+                  <SendHorizontal className="w-3.5 h-3.5 stroke-[1.5]" />
+                </button>
+              </form>
+              <p className="text-[10px] text-center text-[#123321]/50 font-mono mt-2">
+                Press Enter to send. Shift + Enter for new line. | AI Informational Assessment • Not Legal Advice.
+              </p>
+            </div>
+
+          </main>
+
+          {/* ======================================================================= */}
+          {/* RIGHT PRODUCT DOSSIER & CLASSIFICATION INSPECTOR (320px Width) */}
+          {/* ======================================================================= */}
+          <aside className="w-80 border-l border-[#123321]/10 bg-[#F7F4EC]/40 flex flex-col p-5 space-y-5 overflow-y-auto shrink-0">
+            
+            {/* Panel Title */}
+            <div className="flex items-center space-x-2 text-[#123321]">
+              <FileCheck className="w-4 h-4 text-[#10B981] stroke-[1.5]" />
+              <span className="font-mono text-xs font-bold tracking-wider uppercase">
+                PRODUCT DOSSIER & CLASSIFICATION
+              </span>
+            </div>
+
+            {/* A. Commercial Metadata Card */}
+            <div className="bg-white/90 border border-[#123321]/10 rounded-xl p-4 shadow-xs space-y-2">
+              <div>
+                <span className="text-[10px] font-mono text-[#123321]/50 uppercase font-bold block">
+                  COMMERCIAL TITLE
+                </span>
+                <h4 className="text-xs font-bold text-[#123321]">
+                  {activeProductName}
+                </h4>
+              </div>
+
+              <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans border-t border-[#123321]/08 pt-2">
+                {product?.description || 'A powdered herbal formulation containing Amalaki, Bibhitaki, and Haritaki prepared according to stated classical Ayurvedic texts.'}
+              </p>
+
+              <div className="pt-2 border-t border-[#123321]/08 flex flex-wrap gap-1.5 font-mono text-[10px]">
+                <span className="bg-[#E8EFE9] text-[#123321] px-2 py-0.5 rounded font-semibold">
+                  Form: {product?.dosage_form || 'Powder'}
+                </span>
+                <span className="bg-emerald-50 text-[#123321] border border-[#10B981]/30 px-2 py-0.5 rounded font-semibold">
+                  {isClassical ? 'Route: Classical AFI' : 'Route: Proprietary P&P'}
+                </span>
+              </div>
+            </div>
+
+            {/* B. Classification Result Module */}
+            <div className="bg-[#123321] text-white rounded-xl p-4 space-y-3 shadow-xs">
+              <span className="text-[10px] font-mono text-white/60 font-bold uppercase tracking-wider block">
+                CLASSIFICATION RESULT
+              </span>
+
+              <h4 className="text-xs font-bold text-[#10B981] font-mono">
+                ● {isClassical ? 'CLASSICAL AYURVEDIC MEDICINE' : 'PROPRIETARY AYURVEDIC FORMULATION'}
+              </h4>
+
+              <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[10px]">
+                <div className="bg-white/10 p-2 rounded border border-white/10 text-center">
+                  <span className="text-white/60 block text-[9px]">Confidence</span>
+                  <span className="font-bold text-[#10B981]">92%</span>
+                </div>
+                <div className="bg-white/10 p-2 rounded border border-white/10 text-center">
+                  <span className="text-white/60 block text-[9px]">Assurance</span>
+                  <span className="font-bold text-white">HIGH</span>
+                </div>
+              </div>
+            </div>
+
+            {/* C. Rule 158B Legal Signals (Card Stack) */}
+            <div className="bg-white/80 border border-[#123321]/10 rounded-xl p-3.5 space-y-2.5 shadow-xs">
+              <h5 className="text-xs font-semibold text-[#123321] font-sans">
+                Rule 158B Legal Signals
+              </h5>
+
+              <div className="space-y-2 text-[11px] font-sans text-[#123321]/80">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
+                  <span>Classical formulation claimed. Supports classical classification route under Schedule K.</span>
+                </div>
+
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
+                  <span>Classical text cited. Increases regulatory verification confidence.</span>
+                </div>
+              </div>
+            </div>
+
+            {/* D. Institutional Guardrails & Re-Run Audit */}
+            <div className="space-y-3 pt-1">
+              <span className="text-[10px] font-mono text-[#123321]/60 font-bold uppercase tracking-wider block">
+                INSTITUTIONAL GUARDRAILS
+              </span>
+
+              <div className="grid grid-cols-2 gap-2 font-mono text-[10px]">
+                <div className="bg-white/90 p-2.5 rounded-lg border border-[#123321]/10 space-y-0.5">
+                  <span className="font-bold text-[#123321] block">AYUSH 158B</span>
+                  <span className="text-[#10B981] font-semibold">Dossier: Clear</span>
+                </div>
+
+                <div className="bg-white/90 p-2.5 rounded-lg border border-[#123321]/10 space-y-0.5">
+                  <span className="font-bold text-[#123321] block">Patent 3(p)</span>
+                  <span className="text-[#123321]/70 font-semibold">TKDL: Monitored</span>
+                </div>
+
+                <div className="bg-white/90 p-2.5 rounded-lg border border-[#123321]/10 space-y-0.5">
+                  <span className="font-bold text-[#123321] block">TKDL Samhita</span>
+                  <span className="text-[#10B981] font-semibold">Match: Verified</span>
+                </div>
+
+                <div className="bg-white/90 p-2.5 rounded-lg border border-[#123321]/10 space-y-0.5">
+                  <span className="font-bold text-[#123321] block">NBA ABS</span>
+                  <span className="text-[#123321]/70 font-semibold">Sourcing: Exempt</span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleReRunAudit}
+                disabled={reauditing}
+                className="bg-[#123321] text-white w-full py-2.5 rounded-lg text-xs font-medium hover:bg-[#1B4D31] flex items-center justify-center gap-2 shadow-xs transition cursor-pointer font-mono active:scale-95 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[#10B981] ${reauditing ? 'animate-spin' : ''}`} />
+                <span>{reauditing ? 'Re-Auditing...' : 'Re-Run Classification Audit'}</span>
+              </button>
+            </div>
+
+          </aside>
+
         </div>
 
       </div>
-
-      {/* Agent Detail Modal */}
-      <AnimatePresence>
-        {agentModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-[#F7F4EC] border border-[#123321]/20 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl"
-            >
-              <div className="flex items-center justify-between border-b border-[#123321]/10 pb-3">
-                <h4 className="font-mono text-xs font-bold text-[#123321] uppercase">
-                  {agentModalTitle}
-                </h4>
-                <button onClick={() => setAgentModalOpen(false)} className="text-[#123321]/60 hover:text-[#123321]">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="space-y-2 font-mono text-xs">
-                {agentModalDetails.map((d, idx) => (
-                  <div key={idx} className="bg-white p-3 rounded-lg border border-[#123321]/10">
-                    <span className="text-[10px] text-[#123321]/60 block">{d.key}:</span>
-                    <span className="font-bold text-[#123321]">{d.val}</span>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
     </ProtectedRoute>
   );
 }

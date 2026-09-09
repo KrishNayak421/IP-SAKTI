@@ -77,6 +77,7 @@ async def send_message(session_id: int, msg_data: ChatMessageCreate, db: Session
         
         db.commit()
         db.refresh(agent_msg)
+        db.refresh(user_msg)
         
         return {
             "user_message": user_msg,

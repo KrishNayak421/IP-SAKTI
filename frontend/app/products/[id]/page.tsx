@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { productApi, chatApi } from '@/lib/api';
+import { productApi, chatApi, voiceApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ReactMarkdown from 'react-markdown';
 import { 
@@ -16,7 +16,10 @@ import {
   Compass,
   AlertTriangle,
   Shield,
-  ArrowLeft
+  ArrowLeft,
+  Mic,
+  Square,
+  X
 } from 'lucide-react';
 
 interface Message {
@@ -40,6 +43,12 @@ export default function ProductWorkstationPage() {
   const [inputPrompt, setInputPrompt] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
+
+  // Citation Sidebar State
+  const [activeCitation, setActiveCitation] = useState<any>(null);
 
   const [loadingStep, setLoadingStep] = useState(0);
   const loadingSteps = [
@@ -197,11 +206,79 @@ export default function ProductWorkstationPage() {
     }
   };
 
+  const handleMicClick = async () => {
+    if (isRecording) {
+      mediaRecorderRef.current?.stop();
+      setIsRecording(false);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          audioChunksRef.current.push(e.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        try {
+          const result = await voiceApi.transcribe(audioBlob, 'hi');
+          if (result.transcript) {
+            setInputPrompt(result.transcript);
+          }
+        } catch (error) {
+          console.error("Transcription error:", error);
+          alert("Failed to transcribe audio. Please try again.");
+        } finally {
+          stream.getTracks().forEach(track => track.stop());
+        }
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      console.error("Microphone access denied:", err);
+      alert("Please allow microphone access to use voice typing.");
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSendPrompt();
     }
+  };
+
+  const handleCitationClick = (refId: string, citations?: any[]) => {
+    if (!citations) return;
+    const cite = citations.find(c => c.ref === refId);
+    if (cite) {
+      setActiveCitation(cite);
+    } else {
+      setActiveCitation({
+        title: "General Regulatory Reference",
+        ref: refId,
+        snippet: "This is a generic or implicitly inferred provision. Please consult the full text of relevant guidelines like the Drugs & Cosmetics Act or Biological Diversity Act for detailed legal text."
+      });
+    }
+  };
+
+  const preprocessText = (text: string, citations?: any[]) => {
+    if (!text) return text;
+    // We can have multiple chunk_ids back-to-back: [chunk_id: x][chunk_id: y]
+    return text.replace(/\[chunk_id:\s*(.*?)\s*\]/g, (match, refId) => {
+      const idx = citations?.findIndex((c: any) => c.ref === refId);
+      if (idx !== -1 && idx !== undefined) {
+        return `[[${idx + 1}]](citation:${refId})`;
+      }
+      return `[[*]](citation:${refId})`;
+    });
   };
 
   if (loading) {
@@ -320,9 +397,20 @@ export default function ProductWorkstationPage() {
                     rows={1}
                   />
                   <button
+                    onClick={handleMicClick}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mx-1 ${
+                      isRecording 
+                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
+                        : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
+                    }`}
+                    title={isRecording ? "Stop Recording" : "Speak in Hindi"}
+                  >
+                    {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                  <button
                     onClick={() => handleSendPrompt()}
-                    disabled={!inputPrompt.trim() || isProcessing}
-                    className="w-10 h-10 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 shrink-0 mx-1"
+                    disabled={!inputPrompt.trim() || isProcessing || isRecording}
+                    className="w-10 h-10 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 shrink-0 mr-1"
                   >
                     <SendHorizontal className="w-4 h-4" />
                   </button>
@@ -380,26 +468,40 @@ export default function ProductWorkstationPage() {
                       <div className={`prose prose-sm max-w-none ${msg.sender === 'user' ? 'prose-invert' : 'prose-emerald'}
                         prose-p:my-1 prose-headings:mb-2 prose-headings:mt-4 prose-li:my-0.5
                       `}>
-                        <ReactMarkdown>{msg.text}</ReactMarkdown>
+                        <ReactMarkdown
+                          components={{
+                            a: ({ node, ...props }) => {
+                              if (props.href?.startsWith('citation:')) {
+                                const ref = props.href.replace('citation:', '');
+                                return (
+                                  <button
+                                    onClick={() => handleCitationClick(ref, msg.citations)}
+                                    className="inline-flex items-center justify-center bg-emerald-100/80 text-emerald-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1 border border-emerald-200 hover:bg-emerald-500 hover:text-white transition-colors align-text-bottom"
+                                    title="View Citation"
+                                  >
+                                    {props.children}
+                                  </button>
+                                );
+                              }
+                              return <a {...props} className="text-emerald-600 hover:underline" />;
+                            }
+                          }}
+                        >
+                          {msg.sender === 'agent' ? preprocessText(msg.text, msg.citations) : msg.text}
+                        </ReactMarkdown>
                       </div>
 
                       {/* Citations Footer */}
                       {msg.citations && msg.citations.length > 0 && (
                         <div className="mt-4 pt-3 border-t border-black/10 flex flex-wrap gap-2">
                           {msg.citations.map((cite, idx) => (
-                            <div 
+                            <button 
                               key={idx} 
-                              className="group relative cursor-help"
+                              onClick={() => handleCitationClick(cite.ref, msg.citations)}
+                              className="group relative cursor-pointer inline-flex items-center justify-center bg-[#E8EFE9] text-[#123321] text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border border-[#123321]/10 hover:bg-[#10B981] hover:text-white transition"
                             >
-                              <span className="inline-flex items-center justify-center bg-[#E8EFE9] text-[#123321] text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border border-[#123321]/10 hover:bg-[#10B981] hover:text-white transition">
-                                [{idx + 1}] {cite.title}
-                              </span>
-                              {/* Tooltip */}
-                              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 bg-[#123321] text-white text-xs p-3 rounded-lg shadow-xl z-50 pointer-events-none">
-                                <p className="font-semibold border-b border-white/20 pb-1 mb-1">{cite.title}</p>
-                                <p className="opacity-80 text-[11px] leading-snug">"{cite.snippet}"</p>
-                              </div>
-                            </div>
+                              [{idx + 1}] {cite.title}
+                            </button>
                           ))}
                         </div>
                       )}
@@ -447,9 +549,20 @@ export default function ProductWorkstationPage() {
                     rows={1}
                   />
                   <button
+                    onClick={handleMicClick}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mb-1 mx-1 ${
+                      isRecording 
+                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
+                        : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
+                    }`}
+                    title={isRecording ? "Stop Recording" : "Speak in Hindi"}
+                  >
+                    {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                  <button
                     onClick={() => handleSendPrompt()}
-                    disabled={!inputPrompt.trim() || isProcessing}
-                    className="w-10 h-10 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 shrink-0 mb-1 mx-1"
+                    disabled={!inputPrompt.trim() || isProcessing || isRecording}
+                    className="w-10 h-10 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 shrink-0 mb-1 mr-1"
                   >
                     <SendHorizontal className="w-4 h-4" />
                   </button>
@@ -462,6 +575,68 @@ export default function ProductWorkstationPage() {
             
           </div>
         </main>
+
+        {/* ======================================================================= */}
+        {/* RIGHT CITATION SIDEBAR */}
+        {/* ======================================================================= */}
+        {activeCitation && (
+          <aside className="w-[320px] bg-white border-l border-[#123321]/10 flex flex-col shrink-0 shadow-[-4px_0_15px_rgba(0,0,0,0.03)] z-20">
+            <div className="p-4 border-b border-[#123321]/10 flex items-center justify-between sticky top-0 bg-white">
+              <h3 className="font-bold text-[#123321] text-sm flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#10B981]" />
+                Citation Details
+              </h3>
+              <button onClick={() => setActiveCitation(null)} className="p-1.5 hover:bg-[#F7F4EC] rounded-md text-[#123321]/60 hover:text-[#123321] transition-colors">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-6 overflow-y-auto">
+              <div>
+                <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Source Document</h4>
+                <p className="text-sm font-semibold text-[#123321] leading-snug">{activeCitation.title}</p>
+              </div>
+              
+              <div>
+                <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Reference ID</h4>
+                <div className="bg-[#F7F4EC] border border-[#123321]/5 p-2 rounded-md">
+                  <p className="text-[11px] font-mono text-[#123321]/70 break-all">{activeCitation.ref}</p>
+                </div>
+              </div>
+              
+              <div>
+                <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Evidence Snippet</h4>
+                <div className="text-sm text-[#123321]/90 bg-emerald-50/60 p-4 rounded-xl border border-emerald-100 italic leading-relaxed shadow-sm">
+                  &quot;{activeCitation.snippet}&quot;
+                </div>
+              </div>
+
+              {/* Backup / Quick Links */}
+              <div className="pt-6 border-t border-[#123321]/10">
+                <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-3">Backup Knowledge / Related Laws</h4>
+                <ul className="space-y-2">
+                  <li>
+                    <a href="https://cdsco.gov.in/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[#163C27] hover:text-[#10B981] p-2 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-100">
+                      <Compass className="w-3.5 h-3.5" /> 
+                      Drugs & Cosmetics Act, 1940
+                    </a>
+                  </li>
+                  <li>
+                    <a href="http://nbaindia.org/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[#163C27] hover:text-[#10B981] p-2 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-100">
+                      <Compass className="w-3.5 h-3.5" />
+                      Biological Diversity Act, 2002
+                    </a>
+                  </li>
+                  <li>
+                    <a href="https://ayush.gov.in/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[#163C27] hover:text-[#10B981] p-2 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-100">
+                      <Compass className="w-3.5 h-3.5" />
+                      AYUSH Regulatory Guidelines
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </aside>
+        )}
         
       </div>
     </ProtectedRoute>

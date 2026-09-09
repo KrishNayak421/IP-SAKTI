@@ -24,7 +24,9 @@ import {
   HelpCircle,
   Leaf,
   ShieldCheck,
-  Compass
+  Compass,
+  Mic,
+  Square
 } from 'lucide-react';
 
 interface Citation {
@@ -561,16 +563,30 @@ export function RegulatoryIntelligence({ productId, productName, classification,
               onKeyDown={handleKeyDown}
               placeholder={`Ask about ${productName || 'formulation'} regulatory compliance, Section 3(p), or TKDL...`}
               rows={1}
-              className="w-full py-3.5 pl-4 pr-12 text-xs sm:text-sm bg-transparent text-[#14281D] placeholder-[#637365] outline-none resize-none min-h-[46px] max-h-[140px]"
+              className="w-full py-3.5 pl-4 pr-24 text-xs sm:text-sm bg-transparent text-[#14281D] placeholder-[#637365] outline-none resize-none min-h-[46px] max-h-[140px]"
             />
 
-            <button
-              onClick={() => handleSend()}
-              disabled={!input.trim() || loading}
-              className="absolute right-2 bottom-2 p-2 rounded-xl bg-[#163C27] hover:bg-[#10B981] disabled:opacity-40 disabled:hover:bg-[#163C27] text-white transition-all shadow-xs cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-            </button>
+            <div className="absolute right-2 bottom-2 flex items-center gap-1">
+              <button
+                onClick={handleMicClick}
+                className={`p-2 rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center ${
+                  isRecording 
+                    ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
+                    : 'bg-transparent text-[#163C27] hover:bg-[#10B981]/10'
+                }`}
+                title={isRecording ? "Stop Recording" : "Speak in Hindi"}
+              >
+                {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+              </button>
+
+              <button
+                onClick={() => handleSend()}
+                disabled={!input.trim() || loading || isRecording}
+                className="p-2 rounded-xl bg-[#163C27] hover:bg-[#10B981] disabled:opacity-40 disabled:hover:bg-[#163C27] text-white transition-all shadow-xs cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>

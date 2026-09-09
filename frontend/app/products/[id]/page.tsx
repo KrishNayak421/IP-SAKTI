@@ -41,8 +41,17 @@ export default function ProductWorkstationPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
 
+  const [loadingStep, setLoadingStep] = useState(0);
+  const loadingSteps = [
+    "Analyzing question...",
+    "Converting to vectors...",
+    "Passing through Agents...",
+    "Searching Vector DB...",
+    "Synthesizing LLM response..."
+  ];
+
   const chatEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     loadData();
@@ -51,7 +60,26 @@ export default function ProductWorkstationPage() {
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isProcessing]);
+  }, [messages, isProcessing, loadingStep]);
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (isProcessing) {
+      setLoadingStep(0);
+      interval = setInterval(() => {
+        setLoadingStep(prev => (prev < loadingSteps.length - 1 ? prev + 1 : prev));
+      }, 1500);
+    }
+    return () => clearInterval(interval);
+  }, [isProcessing]);
+
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+      const scrollHeight = inputRef.current.scrollHeight;
+      inputRef.current.style.height = `${Math.max(44, Math.min(scrollHeight, 200))}px`;
+    }
+  }, [inputPrompt]);
 
   const loadData = async () => {
     try {
@@ -246,17 +274,17 @@ export default function ProductWorkstationPage() {
         <main className="flex-1 flex flex-col relative cyber-canvas-bg bg-fixed">
           
           {/* Header Strip */}
-          <header className="h-20 flex items-center justify-between px-6 shrink-0 absolute top-0 w-full z-10 bg-gradient-to-b from-[#F7F4EC] via-[#F7F4EC]/90 to-transparent">
-            <div className="flex items-center gap-4 mt-2">
-              <Link href="/" className="w-8 h-8 rounded-full bg-white/80 border border-[#123321]/10 flex items-center justify-center text-[#123321] hover:bg-white hover:shadow-md transition-all backdrop-blur-sm">
+          <header className="h-20 shrink-0 w-full z-10 border-b border-[#163C27]/10 bg-white/60 backdrop-blur-md flex items-center justify-between px-6">
+            <div className="flex items-center gap-4">
+              <Link href="/" className="w-8 h-8 rounded-full bg-white/80 border border-[#163C27]/10 flex items-center justify-center text-[#163C27] hover:bg-white hover:text-[#10B981] hover:shadow-md transition-all backdrop-blur-sm">
                 <ArrowLeft className="w-4 h-4" />
               </Link>
               <span className="font-mono text-[11px] font-semibold text-[#123321] tracking-wider uppercase bg-white/60 px-3 py-1.5 rounded-md backdrop-blur-md flex items-center gap-2 border border-[#123321]/5 shadow-sm">
                 IP-SAKTI // AYURVEDA IP ASSISTANT <span className="font-bold text-[#10B981] text-xs">{activeProductName}</span> {product?.is_classical ? '[CLASSICAL]' : '[PROPRIETARY]'}
               </span>
             </div>
-            <div className="flex items-center gap-3 mt-2">
-              <Link href={`/products/${productId}/roadmap`} className="flex items-center gap-2 px-4 py-2 bg-white/80 backdrop-blur-md border border-[#123321]/15 rounded-xl text-[13px] font-bold text-[#14281D] hover:bg-white hover:border-[#10B981]/50 hover:shadow-md transition-all shadow-sm group">
+            <div className="flex items-center gap-3">
+              <Link href={`/products/${productId}/roadmap`} className="flex items-center gap-2 px-4 py-2 bg-white/80 backdrop-blur-md border border-[#163C27]/15 rounded-xl text-[13px] font-bold text-[#14281D] hover:bg-white hover:border-[#10B981]/50 hover:shadow-md transition-all shadow-sm group">
                 <Compass className="w-4 h-4 text-[#10B981] group-hover:scale-110 transition-transform" />
                 Regulatory Roadmap
               </Link>
@@ -271,7 +299,7 @@ export default function ProductWorkstationPage() {
             </div>
           </header>
 
-          <div className="flex-1 flex flex-col items-center w-full max-w-4xl mx-auto h-full px-4 pt-14 pb-4">
+          <div className="flex-1 flex flex-col items-center w-full max-w-4xl mx-auto h-full px-4 pt-6 pb-4 overflow-hidden">
             
             {/* Empty State / Welcome Screen */}
             {messages.length === 0 ? (
@@ -388,13 +416,16 @@ export default function ProductWorkstationPage() {
                 
                 {isProcessing && (
                   <div className="flex gap-4 justify-start">
-                    <div className="w-8 h-8 rounded-full bg-[#123321] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
-                      <Bot className="w-4 h-4" />
+                    <div className="w-8 h-8 rounded-full bg-[#163C27] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
+                      <Bot className="w-4 h-4 animate-pulse" />
                     </div>
-                    <div className="bg-white/90 border border-[#123321]/15 px-5 py-4 rounded-2xl shadow-sm flex items-center gap-3">
-                      <div className="w-1.5 h-1.5 bg-[#10B981] rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <div className="w-1.5 h-1.5 bg-[#10B981] rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <div className="w-1.5 h-1.5 bg-[#10B981] rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                    <div className="bg-white/90 border border-[#163C27]/15 px-5 py-3 rounded-2xl shadow-sm flex items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-4 h-4 border-2 border-[#10B981] border-t-transparent rounded-full animate-spin shrink-0" />
+                        <span className="text-sm font-medium text-[#163C27] animate-pulse">
+                          {loadingSteps[loadingStep]}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -414,12 +445,6 @@ export default function ProductWorkstationPage() {
                     placeholder="Message IP-SAKTI..."
                     className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-48 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
                     rows={1}
-                    style={{ height: 'auto' }}
-                    onInput={(e) => {
-                      const target = e.target as HTMLTextAreaElement;
-                      target.style.height = 'auto';
-                      target.style.height = `${Math.min(target.scrollHeight, 200)}px`;
-                    }}
                   />
                   <button
                     onClick={() => handleSendPrompt()}

@@ -48,3 +48,28 @@ class LLMProvider:
         except Exception as e:
             print(f"[LLMProvider] Error during text generation: {e}")
             return ""
+
+    async def translate_to_english(self, text: str) -> str:
+        """Translate Hindi text to English for RAG processing."""
+        prompt = f"""
+You are an expert professional translator.
+Translate the following Hindi text into English. 
+Return ONLY the English translation, with no additional commentary, quotes, or markdown.
+
+Text to translate:
+{text}
+"""
+        return await self.generate_text(prompt)
+        
+    async def translate_to_hindi(self, text: str) -> str:
+        """Translate English text to Hindi for user response."""
+        prompt = f"""
+You are an expert professional translator.
+Translate the following English text into Hindi.
+Ensure the translation is natural, professional, and retains all technical/regulatory meaning.
+Return ONLY the Hindi translation, with no additional commentary, quotes, or markdown.
+
+Text to translate:
+{text}
+"""
+        return await self.generate_text(prompt)

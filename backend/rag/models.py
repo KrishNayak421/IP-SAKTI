@@ -4,6 +4,7 @@ from typing import List, Optional
 class RegulatoryQueryRequest(BaseModel):
     product_id: int = Field(description="The ID of the product to query against")
     question: str = Field(description="The regulatory/IP question from the user")
+    language: str = Field(default="en", description="Language of the question (e.g. 'en', 'hi')")
 
 class Citation(BaseModel):
     citation_id: str

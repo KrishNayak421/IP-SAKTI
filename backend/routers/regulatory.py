@@ -32,7 +32,26 @@ def query_regulatory_corpus(
         
     # 2. Process query
     try:
+        is_hindi = request.language == "hi"
+        
+        if is_hindi:
+            import asyncio
+            from agents.llm_provider import LLMProvider
+            llm = LLMProvider()
+            print(f"[REGULATORY_ROUTER] Translating Hindi query to English...")
+            english_question = asyncio.run(llm.translate_to_english(request.question))
+            request.question = english_question
+            
         response = process_regulatory_query(request, current_user.id, db)
+        
+        if is_hindi:
+            print(f"[REGULATORY_ROUTER] Translating response back to Hindi...")
+            # Translate answer and evidence reason back to Hindi
+            hindi_answer = asyncio.run(llm.translate_to_hindi(response.answer))
+            hindi_reason = asyncio.run(llm.translate_to_hindi(response.evidence_reason)) if response.evidence_reason else ""
+            response.answer = hindi_answer
+            response.evidence_reason = hindi_reason
+            
         return response
     except Exception as e:
         print(f"[REGULATORY_ROUTER] Error processing query: {str(e)}")

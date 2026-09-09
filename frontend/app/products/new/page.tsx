@@ -85,6 +85,12 @@ export default function NewProductPage() {
     setLoading(true);
     try {
       const product = await productApi.create(formData);
+      
+      // Fire and forget analysis
+      productApi.analyze(product.id).catch(err => {
+        console.error("Failed to automatically start analysis for product:", err);
+      });
+
       router.push(`/products/${product.id}`);
     } catch (error: any) {
       console.error(error);

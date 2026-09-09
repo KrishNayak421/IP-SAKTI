@@ -52,6 +52,8 @@ def extract_product_info(description: str, name: str) -> ProductExtraction:
             messages=[
                 {"role": "user", "content": prompt}
             ],
+            response_format={"type": "json_object"},
+            max_tokens=2000
         )
         
         print("[AI_EXTRACTOR] Received response from OpenRouter LLM.")

@@ -71,7 +71,8 @@ Return a JSON object exactly matching this structure:
             messages=[
                 {"role": "user", "content": prompt}
             ],
-            response_format={"type": "json_object"}
+            response_format={"type": "json_object"},
+            max_tokens=2000
         )
         content = response.choices[0].message.content.strip()
         

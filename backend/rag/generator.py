@@ -22,11 +22,39 @@ def generate_answer(state: RAGState) -> RAGState:
     """
     print("[RAG_GRAPH] Node: generate_answer")
     if not state.get("evidence_sufficient", False):
-        print("[RAG_GENERATOR] Evidence insufficient. Generating safe abstention.")
-        state["answer"] = "The available regulatory sources do not contain sufficient evidence to answer this confidently."
-        state["key_points"] = []
-        state["verification_needed"] = ["Consult a legal professional as the exact regulations are not present in the retrieved corpus."]
-        state["citations"] = []
+        print("[RAG_GENERATOR] Evidence insufficient. Routing to LLM.")
+        question = state.get("question", "")
+        product = state.get("product", {})
+        
+        fallback_prompt = f"""
+You are an expert legal and regulatory assistant specializing in Indian IP, Traditional Knowledge, and Formulations.
+The user asked: "{question}"
+Product Context: {product.get("name", "Unknown Product")}
+
+Please provide a highly accurate, comprehensive, and helpful answer based on your broad pre-trained knowledge.
+Ensure your tone is professional, objective, and clearly structured. 
+Do not hallucinate specific citations if you do not know them perfectly, but do provide the legal or regulatory principles that apply.
+"""
+        api_key = os.getenv("OPENROUTER_API_KEY", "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")
+        client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key, timeout=30.0)
+        
+        try:
+            response = client.chat.completions.create(
+                model="google/gemini-2.5-flash-lite",
+                messages=[{"role": "user", "content": fallback_prompt}]
+            )
+            llm_fallback_answer = response.choices[0].message.content.strip()
+            state["answer"] = llm_fallback_answer
+            state["key_points"] = []
+            state["verification_needed"] = ["Consult a legal professional as the exact regulations are not present in the retrieved corpus, and this answer was generated via AI knowledge."]
+            state["citations"] = []
+        except Exception as e:
+            print(f"[RAG_GENERATOR] Error in LLM fallback: {e}")
+            state["answer"] = "The available regulatory sources do not contain sufficient evidence to answer this confidently, and the fallback LLM failed."
+            state["key_points"] = []
+            state["verification_needed"] = ["Consult a legal professional as the exact regulations are not present in the retrieved corpus."]
+            state["citations"] = []
+            
         return state
         
     question = state.get("question", "")

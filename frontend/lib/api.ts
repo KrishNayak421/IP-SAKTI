@@ -41,6 +41,9 @@ export const productApi = {
   analyze: (id: number) => fetchAPI(`/products/${id}/analyze`, { method: 'POST' }),
   getAnalyses: (id: number) => fetchAPI(`/products/${id}/analyses`, { method: 'GET' }),
   getAnalysis: (analysisId: number) => fetchAPI(`/products/analyses/${analysisId}`, { method: 'GET' }),
+  
+  getIPStrategy: (id: number) => fetchAPI(`/products/${id}/ip-strategy`, { method: 'GET' }),
+  generateIPStrategy: (id: number, force: boolean = false) => fetchAPI(`/products/${id}/ip-strategy?force=${force}`, { method: 'POST' }),
 };
 
 export const regulatoryApi = {

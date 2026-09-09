@@ -31,7 +31,8 @@ import {
   Leaf,
   LogOut,
   ChevronRight,
-  ExternalLink
+  ExternalLink,
+  Map
 } from 'lucide-react';
 import Link from 'next/link';
 import { RegulatoryIntelligence } from '@/components/RegulatoryIntelligence';
@@ -308,13 +309,29 @@ export default function ProductAnalysisPage() {
                 </button>
               )}
               {latestAnalysis && !analyzing && (
-                <Link
-                  href={`/products/${productId}/risk-scan`}
-                  className="px-6 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 font-medium transition shadow-sm flex items-center gap-2"
-                >
-                  <AlertTriangle className="w-4 h-4" />
-                  Scan Compliance Risks
-                </Link>
+                <>
+                  <Link
+                    href={`/products/${productId}/roadmap`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#fcfaf6] hover:bg-[#ede5d4] border border-[#dacdb7] text-xs font-bold text-[#1b5e3a] transition cursor-pointer shadow-2xs"
+                  >
+                    <Map className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Regulatory Roadmap</span>
+                  </Link>
+                  <Link
+                    href={`/products/${productId}/risk-scan`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1b5e3a] hover:bg-[#144e34] text-white text-xs font-bold transition cursor-pointer shadow-2xs"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#f6d89b]" />
+                    <span className="hidden sm:inline">Scan Compliance Risks</span>
+                  </Link>
+                  <Link
+                    href={`/products/${productId}/ip-strategy`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12442d] hover:bg-[#0c301f] text-white text-xs font-bold transition cursor-pointer shadow-2xs"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#f6d89b]" />
+                    <span className="hidden sm:inline">Build IP Strategy</span>
+                  </Link>
+                </>
               )}
             </div>
           </div>

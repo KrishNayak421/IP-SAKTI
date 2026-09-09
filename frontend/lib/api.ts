@@ -47,9 +47,9 @@ export const productApi = {
 };
 
 export const regulatoryApi = {
-  query: (productId: number, question: string) => fetchAPI('/regulatory/query', { 
+  query: (productId: number, question: string, language: string = "en") => fetchAPI('/regulatory/query', { 
     method: 'POST', 
-    body: JSON.stringify({ product_id: productId, question }) 
+    body: JSON.stringify({ product_id: productId, question, language }) 
   }),
   generateRoadmap: (productId: number) => fetchAPI('/regulatory/roadmap', {
     method: 'POST',
@@ -78,4 +78,24 @@ export const chatApi = {
     method: 'POST',
     body: JSON.stringify({ text })
   })
+}
+
+export const voiceApi = {
+  transcribe: async (audioBlob: Blob, language: string = "hi") => {
+    const formData = new FormData();
+    formData.append('audio', audioBlob, 'audio.webm');
+    formData.append('language', language);
+    
+    const url = `${API_URL}/voice/transcribe`;
+    const response = await fetch(url, {
+      method: 'POST',
+      body: formData,
+    });
+    
+    if (!response.ok) {
+      throw new Error('Failed to transcribe audio');
+    }
+    
+    return response.json();
+  }
 };

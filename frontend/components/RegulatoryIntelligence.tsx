@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { regulatoryApi } from '@/lib/api';
+import { regulatoryApi, voiceApi } from '@/lib/api';
 import ReactMarkdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -95,8 +95,13 @@ export function RegulatoryIntelligence({ productId, productName, classification,
   const [expandedCitations, setExpandedCitations] = useState<{ [key: string]: boolean }>({});
   const [feedback, setFeedback] = useState<{ [key: string]: 'up' | 'down' | null }>({});
   
+  const [isRecording, setIsRecording] = useState(false);
+  const [inputLanguage, setInputLanguage] = useState('en');
+  
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
 
   // Auto scroll to latest message
   useEffect(() => {
@@ -110,6 +115,51 @@ export function RegulatoryIntelligence({ productId, productName, classification,
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 140)}px`;
     }
   }, [input]);
+
+  const handleMicClick = async () => {
+    if (isRecording) {
+      mediaRecorderRef.current?.stop();
+      setIsRecording(false);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          audioChunksRef.current.push(e.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        try {
+          setLoading(true);
+          const result = await voiceApi.transcribe(audioBlob, 'hi');
+          if (result.transcript) {
+            setInput(result.transcript);
+            setInputLanguage('hi');
+          }
+        } catch (error) {
+          console.error("Transcription error:", error);
+          alert("Failed to transcribe audio. Please try again.");
+        } finally {
+          setLoading(false);
+          stream.getTracks().forEach(track => track.stop());
+        }
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      console.error("Microphone access denied:", err);
+      alert("Please allow microphone access to use voice typing.");
+    }
+  };
 
   const handleSend = async (queryText?: string) => {
     const textToSend = (queryText || input).trim();
@@ -130,7 +180,12 @@ export function RegulatoryIntelligence({ productId, productName, classification,
     setLoading(true);
 
     try {
-      const result: RegulatoryResponse = await regulatoryApi.query(productId, textToSend);
+      // Use the explicitly passed queryText language (which is English for chips) or the inputLanguage for typed/spoken text
+      const langToUse = queryText ? 'en' : inputLanguage;
+      const result: RegulatoryResponse = await regulatoryApi.query(productId, textToSend, langToUse);
+      
+      // Reset input language after sending
+      if (!queryText) setInputLanguage('en');
       
       const assistantMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),

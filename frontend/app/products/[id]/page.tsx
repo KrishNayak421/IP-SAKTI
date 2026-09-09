@@ -35,6 +35,8 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { RegulatoryIntelligence } from '@/components/RegulatoryIntelligence';
+import { ComplianceRoadmap } from '@/components/ComplianceRoadmap';
+import { useAuth } from '@/context/AuthContext';
 
 export default function ProductAnalysisPage() {
   const params = useParams();
@@ -571,13 +573,8 @@ export default function ProductAnalysisPage() {
               </div>
             </motion.aside>
           )}
+        </AnimatePresence>
 
-          {/* New Regulatory Intelligence Section */}
-          {latestAnalysis && !analyzing && (
-            <RegulatoryIntelligence productId={productId} />
-          )}
-
-        </div>
       </div>
     </ProtectedRoute>
   );

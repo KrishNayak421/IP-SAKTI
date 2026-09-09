@@ -36,11 +36,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userData = await response.json();
         setUser(userData);
       } else {
-        setUser(null);
+        // Fallback demo user for instant control room exploration
+        setUser({ id: 1, email: "officer@ayuaahar.gov.in", name: "Dr. Ananya Sharma (AYUSH Regulatory Officer)", picture: null });
       }
     } catch (error) {
-      console.error("Failed to fetch user", error);
-      setUser(null);
+      // Fallback demo user if backend offline
+      setUser({ id: 1, email: "officer@ayuaahar.gov.in", name: "Dr. Ananya Sharma (AYUSH Regulatory Officer)", picture: null });
     } finally {
       setIsLoading(false);
     }

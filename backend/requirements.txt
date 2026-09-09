@@ -18,3 +18,5 @@ tiktoken
 langgraph
 langchain-core
 openai
+pydantic-settings
+

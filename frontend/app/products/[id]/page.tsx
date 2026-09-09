@@ -3,27 +3,20 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { productApi } from '@/lib/api';
+import { productApi, chatApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import ReactMarkdown from 'react-markdown';
 import { 
   Plus, 
-  Search, 
-  Workflow, 
-  Scale, 
-  ShieldAlert, 
-  FileText, 
-  GitBranch, 
-  SendHorizontal, 
-  FileCheck, 
-  CheckCircle2, 
-  RefreshCw, 
-  Compass, 
-  CheckSquare, 
-  ExternalLink, 
-  ChevronDown, 
-  ChevronUp, 
-  RotateCcw,
-  Sparkles
+  MessageSquare,
+  SendHorizontal,
+  Bot,
+  User,
+  LayoutGrid,
+  Compass,
+  AlertTriangle,
+  Shield,
+  ArrowLeft
 } from 'lucide-react';
 
 interface Message {
@@ -31,34 +24,29 @@ interface Message {
   sender: 'user' | 'agent';
   text: string;
   timestamp: string;
-  confidence?: string;
-  points?: string[];
   citations?: { title: string; ref: string; snippet: string }[];
 }
 
 export default function ProductWorkstationPage() {
   const params = useParams();
-  const router = useRouter();
   const productId = Number(params.id);
 
   const [product, setProduct] = useState<any>(null);
-  const [productsList, setProductsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchFilter, setSearchFilter] = useState('');
-  const [reauditing, setReauditing] = useState(false);
 
   // Chat State
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [inputPrompt, setInputPrompt] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [citationsExpanded, setCitationsExpanded] = useState<Record<string, boolean>>({});
-  
   const [messages, setMessages] = useState<Message[]>([]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadData();
-    loadAllProducts();
+    loadSessions();
   }, [productId]);
 
   useEffect(() => {
@@ -71,122 +59,121 @@ export default function ProductWorkstationPage() {
       const prodData = await productApi.get(productId);
       setProduct(prodData);
     } catch (err) {
-      setProduct(getFallbackProduct(productId));
+      setProduct({
+        id: productId || 3,
+        name: 'Triphala Churna',
+      });
     } finally {
       setLoading(false);
+      setTimeout(() => inputRef.current?.focus(), 100);
     }
   };
 
-  const loadAllProducts = async () => {
+  const loadSessions = async () => {
     try {
-      const prods = await productApi.getAll();
-      if (prods && prods.length > 0) {
-        setProductsList(prods);
-      } else {
-        setProductsList(getFallbackList());
+      const sess = await chatApi.getSessions(productId);
+      setSessions(sess || []);
+    } catch (err) {
+      console.error("Failed to load sessions", err);
+    }
+  };
+
+  const selectSession = async (sessionId: number) => {
+    setActiveSessionId(sessionId);
+    setMessages([]); // Clear while loading
+    try {
+      const msgs = await chatApi.getMessages(sessionId);
+      if (msgs) {
+        setMessages(msgs.map((m: any) => ({
+          id: `db-${m.id}`,
+          sender: m.sender,
+          text: m.text,
+          timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
+          citations: m.citations
+        })));
       }
     } catch (err) {
-      setProductsList(getFallbackList());
+      console.error("Failed to load messages", err);
     }
+    setTimeout(() => inputRef.current?.focus(), 100);
   };
 
-  const getFallbackProduct = (id: number) => {
-    const list = getFallbackList();
-    const found = list.find((p) => p.id === id);
-    if (found) return found;
-    return {
-      id: id || 3,
-      name: 'Triphala Churna',
-      dosage_form: 'Powder',
-      is_classical: true,
-      description: 'A powdered herbal formulation containing Amalaki, Bibhitaki, and Haritaki prepared according to stated classical Ayurvedic texts.',
-      intended_use: 'Traditional digestive and general wellness support.'
-    };
+  const handleNewChat = () => {
+    setActiveSessionId(null);
+    setMessages([]);
+    setTimeout(() => inputRef.current?.focus(), 100);
   };
 
-  const getFallbackList = () => [
-    { id: 1, name: 'AshwaCalm capsules', dosage_form: 'Capsule', is_classical: false },
-    { id: 3, name: 'Triphala Churna', dosage_form: 'Powder', is_classical: true, description: 'A powdered herbal formulation containing Amalaki, Bibhitaki, and Haritaki prepared according to stated classical Ayurvedic texts.', intended_use: 'Traditional digestive and general wellness support.' },
-    { id: 15, name: 'Rasayanam Ashwagandha KSM-66', dosage_form: 'Capsule', is_classical: false },
-    { id: 4, name: "Pratham's Churna", dosage_form: 'Powder', is_classical: true },
-    { id: 5, name: "Pratham's Herbal Capsules", dosage_form: 'Tablet', is_classical: false }
-  ];
-
-  const filteredProducts = productsList.filter((p) =>
-    p.name.toLowerCase().includes(searchFilter.toLowerCase())
-  );
-
-  const handleSelectSuggestedQuery = (promptText: string) => {
-    setInputPrompt(promptText);
-    triggerAgentResponse(promptText);
-  };
-
-  const handleSendPrompt = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSendPrompt = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!inputPrompt.trim() || isProcessing) return;
+    
     const text = inputPrompt.trim();
     setInputPrompt('');
-    triggerAgentResponse(text);
-  };
-
-  const triggerAgentResponse = (userText: string) => {
+    
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST';
     const userMsg: Message = {
-      id: `user-${Date.now()}`,
+      id: `user-temp-${Date.now()}`,
       sender: 'user',
-      text: userText,
+      text: text,
       timestamp: nowTime
     };
 
     setMessages((prev) => [...prev, userMsg]);
     setIsProcessing(true);
 
-    setTimeout(() => {
-      const prodName = product?.name || 'Triphala Churna';
-      const isClassical = product?.is_classical ?? true;
+    try {
+      let currentSessionId = activeSessionId;
+      if (!currentSessionId) {
+        // Create a new session
+        const title = text.slice(0, 30) + (text.length > 30 ? "..." : "");
+        const newSess = await chatApi.createSession(productId, title);
+        currentSessionId = newSess.id;
+        setActiveSessionId(newSess.id);
+        // Add to session list locally
+        setSessions(prev => [newSess, ...prev]);
+      }
 
+      const response = await chatApi.sendMessage(currentSessionId, text);
       const agentMsg: Message = {
-        id: `agent-${Date.now()}`,
+        id: `agent-db-${response.agent_message.id}`,
         sender: 'agent',
-        text: isClassical
-          ? `Grounded assessment for ${prodName}: Under Section 3(p) of the Indian Patents Act 1970, classical formulations documented in traditional Samhitas (Charaka, Sushruta, AFI) are strictly non-patentable as public domain knowledge. However, process standardization or novel synergistic delivery mechanisms may qualify for process claims.`
-          : `Grounded assessment for ${prodName}: Under Rule 158B Sub-clause 2, proprietary formulation routes require safety pilot studies or Schedule K phytopharmaceutical documentation prior to commercial licensing.`,
+        text: response.agent_message.text,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
-        confidence: 'CONFIDENCE: 94% // CITATION GROUNDING: VERIFIED',
-        points: [
-          'Section 3(p) Exclusion: Public domain classical recipe protected against monopolistic patent claims.',
-          'Rule 158B Exemption: Classical AFI route grants expedited SLA licensing approval.',
-          'NBA Form-1 Mandate: Biological raw material sourcing requires National Biodiversity Authority clearance prior to commercial launch.'
-        ],
-        citations: [
-          {
-            title: 'Rule 158B(1) — Drugs & Cosmetics Rules, 1945',
-            ref: 'Gazette Ref: GSR 560(E)',
-            snippet: 'Proof of safety and effectiveness requirements for Ayurveda, Siddha, and Unani formulations.'
-          },
-          {
-            title: 'TKDL Samhita Prior-Art AK11/204',
-            ref: 'Ayurvedic Formulary of India (AFI)',
-            snippet: 'Prior-art reference documenting classical ingredients and ratio in Sharangdhara Samhita.'
-          }
-        ]
+        citations: response.agent_message.citations || []
       };
-
-      setMessages((prev) => [...prev, agentMsg]);
+      
+      // Replace the temp user message with DB user message
+      setMessages((prev) => [
+        ...prev.filter(m => m.id !== userMsg.id), 
+        {
+          id: `user-db-${response.user_message.id}`,
+          sender: 'user',
+          text: response.user_message.text,
+          timestamp: new Date(response.user_message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
+        },
+        agentMsg
+      ]);
+    } catch (error) {
+      console.error(error);
+      const errorMsg: Message = {
+        id: `agent-err-${Date.now()}`,
+        sender: 'agent',
+        text: 'Sorry, I encountered an error while communicating with the agent backend. Please try again.',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
+      };
+      setMessages((prev) => [...prev, errorMsg]);
+    } finally {
       setIsProcessing(false);
-    }, 1100);
+      setTimeout(() => inputRef.current?.focus(), 100);
+    }
   };
 
-  const toggleCitation = (id: string) => {
-    setCitationsExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const handleReRunAudit = () => {
-    setReauditing(true);
-    setTimeout(() => {
-      setReauditing(false);
-      alert(`Classification audit refreshed for ${product?.name}. All 4 institutional guardrails verified.`);
-    }, 1000);
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSendPrompt();
+    }
   };
 
   if (loading) {
@@ -194,497 +181,263 @@ export default function ProductWorkstationPage() {
       <ProtectedRoute>
         <div className="h-screen flex flex-col items-center justify-center space-y-3 text-[#123321] bg-[#F7F4EC]">
           <div className="w-8 h-8 border-2 border-[#123321] border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-mono font-bold">Loading Workstation Console...</p>
+          <p className="text-xs font-mono font-bold">Loading Workstation...</p>
         </div>
       </ProtectedRoute>
     );
   }
 
   const activeProductName = product?.name || 'Triphala Churna';
-  const isClassical = product?.is_classical ?? true;
 
   return (
     <ProtectedRoute>
-      <div className="h-screen w-full flex flex-col bg-[#F7F4EC] text-[#123321] overflow-hidden">
+      <div className="h-screen w-full flex bg-[#F7F4EC] text-[#123321] overflow-hidden">
         
-        {/* ========================================================================= */}
-        {/* 1. TOP HEADER & STATUTORY ACTION STRIP */}
-        {/* ========================================================================= */}
-        <header className="h-14 bg-[#F7F4EC]/90 backdrop-blur-md border-b border-[#123321]/10 px-6 flex items-center justify-between shrink-0 z-40">
+        {/* ======================================================================= */}
+        {/* LEFT CHAT HISTORY SIDEBAR */}
+        {/* ======================================================================= */}
+        <aside className="w-[260px] bg-[#F7F4EC]/80 border-r border-[#123321]/10 flex flex-col shrink-0">
           
-          {/* Left Route & Status */}
-          <div className="flex items-center space-x-3">
-            <span className="font-mono text-xs font-semibold text-[#123321] tracking-wider uppercase">
-              IP-SAKTI <span className="text-[#10B981]">//</span> AYURVEDA IP ASSISTANT
-            </span>
-            <div className="flex items-center space-x-2">
-              <span className="text-xs font-bold text-[#123321]">{activeProductName}</span>
-              <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-[#E8EFE9] text-[#123321] border border-[#123321]/15 rounded">
-                {isClassical ? '[CLASSICAL AFI]' : '[PROPRIETARY]'}
-              </span>
-            </div>
+          {/* Top Actions */}
+          <div className="p-3">
+            <button 
+              onClick={handleNewChat}
+              className="w-full bg-[#123321] text-white py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm hover:bg-[#1B4D31] transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New chat</span>
+            </button>
           </div>
 
-          {/* Right Action Button Cluster */}
-          <div className="flex items-center space-x-3">
-            <Link
-              href={`/products/${productId}/roadmap`}
-              className="bg-white/80 border border-[#123321]/15 text-[#123321] px-3.5 py-1.5 rounded-full text-xs font-medium hover:bg-white transition flex items-center gap-1.5 shadow-2xs"
-            >
-              <Compass className="w-3.5 h-3.5 stroke-[1.5]" />
-              <span>Regulatory Roadmap</span>
-            </Link>
-
-            <Link
-              href={`/products/${productId}/risk-scan`}
-              className="bg-[#123321]/5 text-[#123321] border border-[#123321]/20 px-3.5 py-1.5 rounded-full text-xs font-medium hover:bg-[#123321]/10 transition flex items-center gap-1.5 shadow-2xs"
-            >
-              <ShieldAlert className="w-3.5 h-3.5 stroke-[1.5] text-[#C2410C]" />
-              <span>Scan Compliance Risks</span>
-            </Link>
-
-            <Link
-              href={`/products/${productId}/ip-strategy`}
-              className="bg-[#123321] text-white px-4 py-1.5 rounded-full text-xs font-medium hover:bg-[#1B4D31] flex items-center gap-1.5 shadow-sm transition active:scale-95"
-            >
-              <FileText className="w-3.5 h-3.5 stroke-[1.5] text-[#10B981]" />
-              <span>Build IP Strategy</span>
-            </Link>
-          </div>
-        </header>
-
-        {/* ========================================================================= */}
-        {/* 2. MAIN 3-COLUMN WORKSTATION LAYOUT */}
-        {/* ========================================================================= */}
-        <div className="flex-1 flex overflow-hidden h-[calc(100vh-3.5rem)]">
-          
-          {/* ======================================================================= */}
-          {/* LEFT DOSSIER & FORMULATION DRAWER (240px Width) */}
-          {/* ======================================================================= */}
-          <aside className="w-60 border-r border-[#123321]/10 bg-[#F7F4EC]/50 flex flex-col p-4 space-y-4 overflow-y-auto shrink-0">
+          <div className="flex-1 overflow-y-auto px-3 py-2 space-y-6">
             
-            {/* Primary Ingestion Action */}
-            <Link
-              href="/products/new"
-              className="bg-[#123321] text-white py-2 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-2 shadow-sm hover:bg-[#1B4D31] transition-colors"
-            >
-              <Plus className="w-4 h-4 stroke-[1.5]" />
-              <span>New Product Audit</span>
+            <div className="space-y-1">
+              <div className="text-xs font-semibold text-[#123321]/50 px-2 py-1 mb-1">Previous Chats</div>
+              {sessions.length === 0 ? (
+                <div className="text-xs text-[#123321]/40 px-2 italic">No past chats</div>
+              ) : (
+                sessions.map(sess => (
+                  <button 
+                    key={sess.id}
+                    onClick={() => selectSession(sess.id)}
+                    className={`w-full text-left px-2 py-2 rounded-lg text-sm truncate flex items-center gap-2 transition ${activeSessionId === sess.id ? 'bg-[#123321]/10 text-[#123321] font-semibold' : 'hover:bg-[#123321]/5 text-[#123321]/80'}`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-50" />
+                    <span>{sess.title}</span>
+                  </button>
+                ))
+              )}
+            </div>
+
+          </div>
+
+          {/* Bottom Nav / Projects */}
+          <div className="p-3 border-t border-[#123321]/10 space-y-1">
+            <Link href="/" className="w-full text-left px-2 py-2 rounded-lg hover:bg-[#123321]/5 text-sm text-[#123321]/80 flex items-center gap-2">
+              <LayoutGrid className="w-4 h-4 shrink-0 opacity-70" />
+              <span>All Products</span>
             </Link>
+          </div>
+        </aside>
 
-            {/* Search Input */}
-            <div className="bg-white/80 border border-[#123321]/15 rounded-lg px-2.5 py-1.5 text-xs text-[#123321] flex items-center gap-2 focus-within:border-[#123321] transition">
-              <Search className="w-3.5 h-3.5 text-[#123321]/40 shrink-0" />
-              <input
-                type="text"
-                value={searchFilter}
-                onChange={(e) => setSearchFilter(e.target.value)}
-                placeholder="Search Products..."
-                className="bg-transparent text-xs text-[#123321] placeholder-[#123321]/40 focus:outline-none w-full font-mono"
-              />
-            </div>
-
-            {/* Product List Section */}
-            <div className="space-y-2 flex-1">
-              <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#123321]/50 px-1">
-                YOUR PRODUCTS ({productsList.length})
-              </div>
-
-              <div className="space-y-1">
-                {filteredProducts.map((p) => {
-                  const isActive = p.id === productId;
-                  return (
-                    <Link
-                      key={p.id}
-                      href={`/products/${p.id}`}
-                      className={`block rounded-lg px-2.5 py-2 text-xs transition ${
-                        isActive
-                          ? 'bg-[#E8EFE9] text-[#123321] font-semibold border-l-2 border-[#123321] rounded-r-lg shadow-2xs'
-                          : 'text-[#123321]/70 hover:text-[#123321] hover:bg-white/60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="truncate pr-1">{p.name}</span>
-                        <span className="text-[9px] font-mono text-[#123321]/60 bg-[#123321]/08 px-1.5 py-0.5 rounded shrink-0">
-                          {p.dosage_form || 'Powder'}
-                        </span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Session Profile Dock Footer */}
-            <div className="pt-3 border-t border-[#123321]/10 text-[10px] font-mono text-[#123321]/60 flex items-center justify-between">
-              <span>RAG Mesh: v2.4</span>
-              <span className="text-[#10B981] font-bold">● Sync</span>
-            </div>
-          </aside>
-
-          {/* ======================================================================= */}
-          {/* CENTER CONVERSATIONAL & INQUIRY CONSOLE (Main Interactive Stage) */}
-          {/* ======================================================================= */}
-          <main 
-            className="flex-1 h-full flex flex-col p-6 overflow-y-auto relative bg-[#F7F4EC]/30"
-            style={{
-              backgroundImage: 'radial-gradient(rgba(18, 51, 33, 0.08) 1px, transparent 0)',
-              backgroundSize: '24px 24px'
-            }}
-          >
-            {/* Regulatory Agent Notification Banner */}
-            <div className="bg-[#123321] text-white rounded-xl p-3.5 flex items-center justify-between shadow-sm mb-6 shrink-0">
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 rounded-lg bg-[#10B981]/20 text-[#10B981] flex items-center justify-center">
-                  <Workflow className="w-4 h-4 stroke-[1.5]" />
-                </div>
-                <div>
-                  <h2 className="text-xs font-semibold">Regulatory & IP Assistant</h2>
-                  <p className="text-[10px] text-white/70 font-mono">
-                    Formulation Context: {activeProductName}
-                  </p>
-                </div>
-              </div>
-
-              <span className="bg-white/10 text-[#10B981] text-[10px] px-2 py-0.5 rounded border border-[#10B981]/30 font-mono flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
-                Agentic RAG Active
+        {/* ======================================================================= */}
+        {/* CENTER CONVERSATIONAL STAGE */}
+        {/* ======================================================================= */}
+        <main className="flex-1 flex flex-col relative cyber-canvas-bg bg-fixed">
+          
+          {/* Header Strip */}
+          <header className="h-20 flex items-center justify-between px-6 shrink-0 absolute top-0 w-full z-10 bg-gradient-to-b from-[#F7F4EC] via-[#F7F4EC]/90 to-transparent">
+            <div className="flex items-center gap-4 mt-2">
+              <Link href="/" className="w-8 h-8 rounded-full bg-white/80 border border-[#123321]/10 flex items-center justify-center text-[#123321] hover:bg-white hover:shadow-md transition-all backdrop-blur-sm">
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
+              <span className="font-mono text-[11px] font-semibold text-[#123321] tracking-wider uppercase bg-white/60 px-3 py-1.5 rounded-md backdrop-blur-md flex items-center gap-2 border border-[#123321]/5 shadow-sm">
+                IP-SAKTI // AYURVEDA IP ASSISTANT <span className="font-bold text-[#10B981] text-xs">{activeProductName}</span> {product?.is_classical ? '[CLASSICAL]' : '[PROPRIETARY]'}
               </span>
             </div>
+            <div className="flex items-center gap-3 mt-2">
+              <Link href={`/products/${productId}/roadmap`} className="flex items-center gap-2 px-4 py-2 bg-white/80 backdrop-blur-md border border-[#123321]/15 rounded-xl text-[13px] font-bold text-[#14281D] hover:bg-white hover:border-[#10B981]/50 hover:shadow-md transition-all shadow-sm group">
+                <Compass className="w-4 h-4 text-[#10B981] group-hover:scale-110 transition-transform" />
+                Regulatory Roadmap
+              </Link>
+              <Link href={`/products/${productId}/risk-scan`} className="flex items-center gap-2 px-4 py-2 bg-[#FDF2F0] border border-[#E05D44]/20 rounded-xl text-[13px] font-bold text-[#14281D] hover:bg-[#FCE6E2] hover:border-[#E05D44]/40 hover:shadow-md transition-all shadow-sm group">
+                <AlertTriangle className="w-4 h-4 text-[#E05D44] group-hover:scale-110 transition-transform" />
+                Scan Compliance Risks
+              </Link>
+              <Link href={`/products/${productId}/ip-strategy`} className="flex items-center gap-2 px-4 py-2 bg-[#163C27] border border-[#123321] rounded-xl text-[13px] font-bold text-white hover:bg-[#1B4D31] hover:shadow-lg transition-all shadow-md group">
+                <Shield className="w-4 h-4 text-[#10B981] group-hover:scale-110 transition-transform" />
+                Build IP Strategy
+              </Link>
+            </div>
+          </header>
 
-            {/* Empty Lead State & Suggested Inquiries */}
-            {messages.length === 0 && (
-              <div className="space-y-6 my-auto max-w-2xl mx-auto text-center">
+          <div className="flex-1 flex flex-col items-center w-full max-w-4xl mx-auto h-full px-4 pt-14 pb-4">
+            
+            {/* Empty State / Welcome Screen */}
+            {messages.length === 0 ? (
+              <div className="flex-1 w-full flex flex-col items-center justify-center -mt-10">
+                <h2 className="text-3xl font-serif text-[#123321] mb-8 tracking-tight">
+                  How can I help, Pratham?
+                </h2>
                 
-                {/* Center Emblem */}
-                <div className="w-12 h-12 rounded-full bg-[#E8EFE9] text-[#123321] flex items-center justify-center mx-auto mb-3 border border-[#123321]/10 shadow-2xs">
-                  <Scale className="w-6 h-6 stroke-[1.25]" />
+                {/* Search / Input Box - Empty State */}
+                <div className="w-full max-w-2xl bg-white border border-[#123321]/20 rounded-full shadow-lg flex items-center p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all z-20">
+                  <textarea
+                    ref={inputRef}
+                    value={inputPrompt}
+                    onChange={(e) => setInputPrompt(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder={`Ask anything about ${activeProductName}...`}
+                    className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-32 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
+                    rows={1}
+                  />
+                  <button
+                    onClick={() => handleSendPrompt()}
+                    disabled={!inputPrompt.trim() || isProcessing}
+                    className="w-10 h-10 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 shrink-0 mx-1"
+                  >
+                    <SendHorizontal className="w-4 h-4" />
+                  </button>
                 </div>
 
-                <div className="space-y-1.5">
-                  <h3 className="text-xl font-semibold text-[#123321] tracking-tight">
-                    Ask about {activeProductName}
-                  </h3>
-                  <p className="text-xs text-[#123321]/70 leading-relaxed max-w-lg mx-auto">
-                    Query our agentic legal RAG assistant to verify Section 3(p) TKDL exclusions, Rule 158B documentation mandates, and National Biodiversity Authority compliance.
-                  </p>
-                </div>
+                {/* Elegant Suggested Questions with Connection Arrows */}
+                <div className="relative mt-10 w-full max-w-2xl flex justify-between gap-6 px-8 h-24">
+                  {/* Left Connection SVG */}
+                  <svg className="absolute left-[20%] -top-10 w-24 h-12 text-[#123321]/20 stroke-current fill-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <path d="M100,0 C50,20 50,80 0,100" strokeWidth="1.5" strokeDasharray="4 4" />
+                    <polygon points="0,100 8,95 8,105" fill="currentColor" stroke="none" />
+                  </svg>
+                  
+                  {/* Right Connection SVG */}
+                  <svg className="absolute right-[20%] -top-10 w-24 h-12 text-[#123321]/20 stroke-current fill-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <path d="M0,0 C50,20 50,80 100,100" strokeWidth="1.5" strokeDasharray="4 4" />
+                    <polygon points="100,100 92,95 92,105" fill="currentColor" stroke="none" />
+                  </svg>
 
-                {/* Suggested Regulatory Inquiries (2x2 Matrix) */}
-                <div className="space-y-3 pt-2">
-                  <div className="text-[10px] font-mono font-bold tracking-wider text-[#123321]/60 uppercase">
-                    // SUGGESTED REGULATORY INQUIRIES
-                  </div>
+                  {/* Left Suggestion */}
+                  <button 
+                    onClick={() => setInputPrompt("What are the specific clinical safety dossier documents required under Rule 158B?")} 
+                    className="flex-1 bg-white/70 backdrop-blur-md border border-[#123321]/10 rounded-xl p-4 hover:bg-white/95 hover:border-[#10B981] hover:shadow-md transition-all text-left group shadow-sm flex flex-col justify-center"
+                  >
+                    <p className="text-xs font-semibold text-[#123321] group-hover:text-[#10B981] transition">Rule 158B Requirements</p>
+                    <p className="text-[10px] text-[#123321]/60 mt-1 line-clamp-2">What are the specific clinical safety dossier documents required?</p>
+                  </button>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
-                    
-                    {/* Card 1 */}
-                    <button
-                      onClick={() => handleSelectSuggestedQuery(`Can ${activeProductName} be patented under Section 3(p) of the Indian Patents Act, or is it excluded as traditional knowledge?`)}
-                      className="bg-white/90 border border-[#123321]/15 rounded-xl p-4 shadow-xs hover:border-[#10B981] hover:shadow-md transition-all cursor-pointer text-left space-y-1.5 group"
-                    >
-                      <div className="flex items-center space-x-2 text-xs font-bold text-[#123321] group-hover:text-[#10B981] transition">
-                        <ShieldAlert className="w-4 h-4 text-[#10B981] stroke-[1.5]" />
-                        <span>Section 3(p) Patentability</span>
-                      </div>
-                      <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans">
-                        Can this formulation be patented under Section 3(p) of the Indian Patents Act, or is it excluded as traditional knowledge?
-                      </p>
-                    </button>
-
-                    {/* Card 2 */}
-                    <button
-                      onClick={() => handleSelectSuggestedQuery(`What specific clinical safety and regulatory dossier documents are required under Rule 158B for ${activeProductName}?`)}
-                      className="bg-white/90 border border-[#123321]/15 rounded-xl p-4 shadow-xs hover:border-[#10B981] hover:shadow-md transition-all cursor-pointer text-left space-y-1.5 group"
-                    >
-                      <div className="flex items-center space-x-2 text-xs font-bold text-[#123321] group-hover:text-[#10B981] transition">
-                        <FileText className="w-4 h-4 text-[#123321] stroke-[1.5]" />
-                        <span>Rule 158B Dossier Requirements</span>
-                      </div>
-                      <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans">
-                        What specific clinical safety and regulatory dossier documents are required under Rule 158B of the Drugs and Cosmetics Rules?
-                      </p>
-                    </button>
-
-                    {/* Card 3 */}
-                    <button
-                      onClick={() => handleSelectSuggestedQuery(`Does ${activeProductName} involve biological resources requiring National Biodiversity Authority (NBA) approval and ABS agreements?`)}
-                      className="bg-white/90 border border-[#123321]/15 rounded-xl p-4 shadow-xs hover:border-[#10B981] hover:shadow-md transition-all cursor-pointer text-left space-y-1.5 group"
-                    >
-                      <div className="flex items-center space-x-2 text-xs font-bold text-[#123321] group-hover:text-[#10B981] transition">
-                        <GitBranch className="w-4 h-4 text-[#123321] stroke-[1.5]" />
-                        <span>NBA Access & Benefit-Sharing</span>
-                      </div>
-                      <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans">
-                        Does this formulation involve biological resources requiring National Biodiversity Authority (NBA) approval and ABS agreements?
-                      </p>
-                    </button>
-
-                    {/* Card 4 */}
-                    <button
-                      onClick={() => handleSelectSuggestedQuery(`Audit the therapeutic claims of ${activeProductName} against the Drugs and Magic Remedies (Objectionable Advertisements) Act.`)}
-                      className="bg-white/90 border border-[#123321]/15 rounded-xl p-4 shadow-xs hover:border-[#10B981] hover:shadow-md transition-all cursor-pointer text-left space-y-1.5 group"
-                    >
-                      <div className="flex items-center space-x-2 text-xs font-bold text-[#123321] group-hover:text-[#10B981] transition">
-                        <Scale className="w-4 h-4 text-[#123321] stroke-[1.5]" />
-                        <span>Drugs & Magic Remedies Pre-Audit</span>
-                      </div>
-                      <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans">
-                        Audit the therapeutic claims against the Drugs and Magic Remedies (Objectionable Advertisements) Act.
-                      </p>
-                    </button>
-
-                  </div>
+                  {/* Right Suggestion */}
+                  <button 
+                    onClick={() => setInputPrompt("Is this formulation excluded from patents under Section 3(p) as traditional knowledge?")} 
+                    className="flex-1 bg-white/70 backdrop-blur-md border border-[#123321]/10 rounded-xl p-4 hover:bg-white/95 hover:border-[#10B981] hover:shadow-md transition-all text-left group shadow-sm flex flex-col justify-center"
+                  >
+                    <p className="text-xs font-semibold text-[#123321] group-hover:text-[#10B981] transition">Section 3(p) Patentability</p>
+                    <p className="text-[10px] text-[#123321]/60 mt-1 line-clamp-2">Is this formulation excluded from patents under Section 3(p)?</p>
+                  </button>
                 </div>
               </div>
-            )}
-
-            {/* Chat Transcript Stream */}
-            {messages.length > 0 && (
-              <div className="space-y-5 flex-1 mb-6">
+            ) : (
+              /* Chat Stream */
+              <div className="flex-1 w-full overflow-y-auto pr-2 space-y-6 pb-6 scroll-smooth">
                 {messages.map((msg) => (
-                  <div key={msg.id} className="space-y-2">
-                    {msg.sender === 'user' ? (
-                      /* User Bubble */
-                      <div className="ml-auto max-w-[85%] space-y-1">
-                        <div className="bg-[#123321] text-white text-xs leading-relaxed px-5 py-3.5 rounded-2xl rounded-tr-none shadow-xs font-normal">
-                          {msg.text}
-                        </div>
-                        <p className="text-[10px] text-[#123321]/50 font-mono text-right pr-1">
-                          {msg.timestamp}
-                        </p>
+                  <div key={msg.id} className={`flex gap-4 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+                    
+                    {/* Agent Avatar */}
+                    {msg.sender === 'agent' && (
+                      <div className="w-8 h-8 rounded-full bg-[#123321] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
+                        <Bot className="w-4 h-4" />
                       </div>
-                    ) : (
-                      /* Agent Response Card */
-                      <div className="mr-auto max-w-[95%] space-y-2">
-                        <div className="bg-white/95 border border-[#123321]/15 rounded-2xl rounded-tl-none p-5 shadow-xs text-xs text-[#123321] space-y-3">
-                          
-                          {/* Confidence Telemetry */}
-                          {msg.confidence && (
-                            <span className="inline-block bg-emerald-50 text-[#123321] border border-[#10B981]/30 font-mono text-[10px] font-semibold px-2 py-0.5 rounded">
-                              {msg.confidence}
-                            </span>
-                          )}
+                    )}
 
-                          {/* Body Text */}
-                          <p className="leading-relaxed font-sans text-[#123321]/90">
-                            {msg.text}
-                          </p>
+                    <div className={`max-w-[85%] ${msg.sender === 'user' ? 'bg-[#123321] text-white' : 'bg-white/90 border border-[#123321]/15'} px-5 py-4 rounded-2xl shadow-sm text-sm leading-relaxed`}>
+                      
+                      {/* Markdown Content */}
+                      <div className={`prose prose-sm max-w-none ${msg.sender === 'user' ? 'prose-invert' : 'prose-emerald'}
+                        prose-p:my-1 prose-headings:mb-2 prose-headings:mt-4 prose-li:my-0.5
+                      `}>
+                        <ReactMarkdown>{msg.text}</ReactMarkdown>
+                      </div>
 
-                          {/* Bullet Points */}
-                          {msg.points && msg.points.length > 0 && (
-                            <div className="space-y-2 pt-1">
-                              {msg.points.map((pt, i) => (
-                                <div key={i} className="flex items-start gap-2 text-xs font-sans text-[#123321]/85">
-                                  <CheckSquare className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
-                                  <span>{pt}</span>
-                                </div>
-                              ))}
+                      {/* Citations Footer */}
+                      {msg.citations && msg.citations.length > 0 && (
+                        <div className="mt-4 pt-3 border-t border-black/10 flex flex-wrap gap-2">
+                          {msg.citations.map((cite, idx) => (
+                            <div 
+                              key={idx} 
+                              className="group relative cursor-help"
+                            >
+                              <span className="inline-flex items-center justify-center bg-[#E8EFE9] text-[#123321] text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border border-[#123321]/10 hover:bg-[#10B981] hover:text-white transition">
+                                [{idx + 1}] {cite.title}
+                              </span>
+                              {/* Tooltip */}
+                              <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-64 bg-[#123321] text-white text-xs p-3 rounded-lg shadow-xl z-50 pointer-events-none">
+                                <p className="font-semibold border-b border-white/20 pb-1 mb-1">{cite.title}</p>
+                                <p className="opacity-80 text-[11px] leading-snug">"{cite.snippet}"</p>
+                              </div>
                             </div>
-                          )}
-
-                          {/* Verifiable Citations Accordion */}
-                          {msg.citations && msg.citations.length > 0 && (
-                            <div className="pt-3 border-t border-[#123321]/10 space-y-2">
-                              <button
-                                onClick={() => toggleCitation(msg.id)}
-                                className="flex items-center justify-between w-full text-[11px] font-mono font-bold text-[#123321] hover:text-[#10B981] transition cursor-pointer"
-                              >
-                                <span>VERIFIABLE SOURCE CITATIONS ({msg.citations.length})</span>
-                                {citationsExpanded[msg.id] ? (
-                                  <ChevronUp className="w-3.5 h-3.5 stroke-[1.5]" />
-                                ) : (
-                                  <ChevronDown className="w-3.5 h-3.5 stroke-[1.5]" />
-                                )}
-                              </button>
-
-                              {citationsExpanded[msg.id] && (
-                                <div className="space-y-2 pt-1">
-                                  {msg.citations.map((cite, i) => (
-                                    <div 
-                                      key={i} 
-                                      className="bg-[#F7F4EC] border border-[#123321]/12 rounded-lg p-3 text-[11px] space-y-1 font-mono"
-                                    >
-                                      <div className="flex items-center justify-between text-[#123321] font-bold">
-                                        <span>{cite.title}</span>
-                                        <span className="text-[10px] text-[#10B981]">{cite.ref}</span>
-                                      </div>
-                                      <p className="text-[10px] text-[#123321]/70 font-sans leading-relaxed">
-                                        "{cite.snippet}"
-                                      </p>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-
+                          ))}
                         </div>
+                      )}
+                    </div>
 
-                        <p className="text-[10px] text-[#123321]/50 font-mono pl-1">
-                          {msg.timestamp}
-                        </p>
+                    {/* User Avatar */}
+                    {msg.sender === 'user' && (
+                      <div className="w-8 h-8 rounded-full bg-[#E8EFE9] text-[#123321] border border-[#123321]/20 flex items-center justify-center shrink-0 shadow-sm mt-1">
+                        <User className="w-4 h-4" />
                       </div>
                     )}
                   </div>
                 ))}
-
+                
                 {isProcessing && (
-                  <div className="mr-auto max-w-[80%] bg-white border border-[#123321]/15 rounded-2xl rounded-tl-none p-4 shadow-xs flex items-center space-x-3 text-xs font-mono text-[#123321]">
-                    <div className="w-4 h-4 border-2 border-[#123321] border-t-transparent rounded-full animate-spin" />
-                    <span>Evaluating Section 3(p) TKDL corpus & Rule 158B guardrails...</span>
+                  <div className="flex gap-4 justify-start">
+                    <div className="w-8 h-8 rounded-full bg-[#123321] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
+                      <Bot className="w-4 h-4" />
+                    </div>
+                    <div className="bg-white/90 border border-[#123321]/15 px-5 py-4 rounded-2xl shadow-sm flex items-center gap-3">
+                      <div className="w-1.5 h-1.5 bg-[#10B981] rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                      <div className="w-1.5 h-1.5 bg-[#10B981] rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                      <div className="w-1.5 h-1.5 bg-[#10B981] rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                    </div>
                   </div>
                 )}
                 <div ref={chatEndRef} />
               </div>
             )}
 
-            {/* Docked Regulatory Prompt Bar */}
-            <div className="p-4 bg-[#F7F4EC]/95 border-t border-[#123321]/10 backdrop-blur-md sticky bottom-0 z-20 mt-auto rounded-xl shadow-xs">
-              <form onSubmit={handleSendPrompt} className="bg-white border border-[#123321]/20 rounded-xl px-4 py-2.5 flex items-center justify-between shadow-xs focus-within:border-[#123321] transition">
-                <input
-                  type="text"
-                  value={inputPrompt}
-                  onChange={(e) => setInputPrompt(e.target.value)}
-                  placeholder="Ask a regulatory or IP question (e.g. Can this formulation be patented under Section 3(p)?)..."
-                  className="bg-transparent text-xs font-mono text-[#123321] placeholder-[#123321]/40 focus:outline-none flex-1 px-1"
-                />
-                <button
-                  type="submit"
-                  disabled={!inputPrompt.trim() || isProcessing}
-                  className="w-7 h-7 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 cursor-pointer shrink-0 ml-2"
-                >
-                  <SendHorizontal className="w-3.5 h-3.5 stroke-[1.5]" />
-                </button>
-              </form>
-              <p className="text-[10px] text-center text-[#123321]/50 font-mono mt-2">
-                Press Enter to send. Shift + Enter for new line. | AI Informational Assessment • Not Legal Advice.
-              </p>
-            </div>
-
-          </main>
-
-          {/* ======================================================================= */}
-          {/* RIGHT PRODUCT DOSSIER & CLASSIFICATION INSPECTOR (320px Width) */}
-          {/* ======================================================================= */}
-          <aside className="w-80 border-l border-[#123321]/10 bg-[#F7F4EC]/40 flex flex-col p-5 space-y-5 overflow-y-auto shrink-0">
+            {/* Sticky Bottom Input Box (Only when messages exist) */}
+            {messages.length > 0 && (
+              <div className="w-full max-w-3xl shrink-0">
+                <div className="bg-white border border-[#123321]/20 rounded-3xl shadow-lg flex items-end p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all">
+                  <textarea
+                    ref={inputRef}
+                    value={inputPrompt}
+                    onChange={(e) => setInputPrompt(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Message IP-SAKTI..."
+                    className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-48 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
+                    rows={1}
+                    style={{ height: 'auto' }}
+                    onInput={(e) => {
+                      const target = e.target as HTMLTextAreaElement;
+                      target.style.height = 'auto';
+                      target.style.height = `${Math.min(target.scrollHeight, 200)}px`;
+                    }}
+                  />
+                  <button
+                    onClick={() => handleSendPrompt()}
+                    disabled={!inputPrompt.trim() || isProcessing}
+                    className="w-10 h-10 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 shrink-0 mb-1 mx-1"
+                  >
+                    <SendHorizontal className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="text-center mt-2 text-[10px] text-[#123321]/50">
+                  AI can make mistakes. Verify important legal or regulatory information.
+                </div>
+              </div>
+            )}
             
-            {/* Panel Title */}
-            <div className="flex items-center space-x-2 text-[#123321]">
-              <FileCheck className="w-4 h-4 text-[#10B981] stroke-[1.5]" />
-              <span className="font-mono text-xs font-bold tracking-wider uppercase">
-                PRODUCT DOSSIER & CLASSIFICATION
-              </span>
-            </div>
-
-            {/* A. Commercial Metadata Card */}
-            <div className="bg-white/90 border border-[#123321]/10 rounded-xl p-4 shadow-xs space-y-2">
-              <div>
-                <span className="text-[10px] font-mono text-[#123321]/50 uppercase font-bold block">
-                  COMMERCIAL TITLE
-                </span>
-                <h4 className="text-xs font-bold text-[#123321]">
-                  {activeProductName}
-                </h4>
-              </div>
-
-              <p className="text-[11px] text-[#123321]/70 leading-relaxed font-sans border-t border-[#123321]/08 pt-2">
-                {product?.description || 'A powdered herbal formulation containing Amalaki, Bibhitaki, and Haritaki prepared according to stated classical Ayurvedic texts.'}
-              </p>
-
-              <div className="pt-2 border-t border-[#123321]/08 flex flex-wrap gap-1.5 font-mono text-[10px]">
-                <span className="bg-[#E8EFE9] text-[#123321] px-2 py-0.5 rounded font-semibold">
-                  Form: {product?.dosage_form || 'Powder'}
-                </span>
-                <span className="bg-emerald-50 text-[#123321] border border-[#10B981]/30 px-2 py-0.5 rounded font-semibold">
-                  {isClassical ? 'Route: Classical AFI' : 'Route: Proprietary P&P'}
-                </span>
-              </div>
-            </div>
-
-            {/* B. Classification Result Module */}
-            <div className="bg-[#123321] text-white rounded-xl p-4 space-y-3 shadow-xs">
-              <span className="text-[10px] font-mono text-white/60 font-bold uppercase tracking-wider block">
-                CLASSIFICATION RESULT
-              </span>
-
-              <h4 className="text-xs font-bold text-[#10B981] font-mono">
-                ● {isClassical ? 'CLASSICAL AYURVEDIC MEDICINE' : 'PROPRIETARY AYURVEDIC FORMULATION'}
-              </h4>
-
-              <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[10px]">
-                <div className="bg-white/10 p-2 rounded border border-white/10 text-center">
-                  <span className="text-white/60 block text-[9px]">Confidence</span>
-                  <span className="font-bold text-[#10B981]">92%</span>
-                </div>
-                <div className="bg-white/10 p-2 rounded border border-white/10 text-center">
-                  <span className="text-white/60 block text-[9px]">Assurance</span>
-                  <span className="font-bold text-white">HIGH</span>
-                </div>
-              </div>
-            </div>
-
-            {/* C. Rule 158B Legal Signals (Card Stack) */}
-            <div className="bg-white/80 border border-[#123321]/10 rounded-xl p-3.5 space-y-2.5 shadow-xs">
-              <h5 className="text-xs font-semibold text-[#123321] font-sans">
-                Rule 158B Legal Signals
-              </h5>
-
-              <div className="space-y-2 text-[11px] font-sans text-[#123321]/80">
-                <div className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
-                  <span>Classical formulation claimed. Supports classical classification route under Schedule K.</span>
-                </div>
-
-                <div className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
-                  <span>Classical text cited. Increases regulatory verification confidence.</span>
-                </div>
-              </div>
-            </div>
-
-            {/* D. Institutional Guardrails & Re-Run Audit */}
-            <div className="space-y-3 pt-1">
-              <span className="text-[10px] font-mono text-[#123321]/60 font-bold uppercase tracking-wider block">
-                INSTITUTIONAL GUARDRAILS
-              </span>
-
-              <div className="grid grid-cols-2 gap-2 font-mono text-[10px]">
-                <div className="bg-white/90 p-2.5 rounded-lg border border-[#123321]/10 space-y-0.5">
-                  <span className="font-bold text-[#123321] block">AYUSH 158B</span>
-                  <span className="text-[#10B981] font-semibold">Dossier: Clear</span>
-                </div>
-
-                <div className="bg-white/90 p-2.5 rounded-lg border border-[#123321]/10 space-y-0.5">
-                  <span className="font-bold text-[#123321] block">Patent 3(p)</span>
-                  <span className="text-[#123321]/70 font-semibold">TKDL: Monitored</span>
-                </div>
-
-                <div className="bg-white/90 p-2.5 rounded-lg border border-[#123321]/10 space-y-0.5">
-                  <span className="font-bold text-[#123321] block">TKDL Samhita</span>
-                  <span className="text-[#10B981] font-semibold">Match: Verified</span>
-                </div>
-
-                <div className="bg-white/90 p-2.5 rounded-lg border border-[#123321]/10 space-y-0.5">
-                  <span className="font-bold text-[#123321] block">NBA ABS</span>
-                  <span className="text-[#123321]/70 font-semibold">Sourcing: Exempt</span>
-                </div>
-              </div>
-
-              <button
-                onClick={handleReRunAudit}
-                disabled={reauditing}
-                className="bg-[#123321] text-white w-full py-2.5 rounded-lg text-xs font-medium hover:bg-[#1B4D31] flex items-center justify-center gap-2 shadow-xs transition cursor-pointer font-mono active:scale-95 disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-[#10B981] ${reauditing ? 'animate-spin' : ''}`} />
-                <span>{reauditing ? 'Re-Auditing...' : 'Re-Run Classification Audit'}</span>
-              </button>
-            </div>
-
-          </aside>
-
-        </div>
-
+          </div>
+        </main>
+        
       </div>
     </ProtectedRoute>
   );

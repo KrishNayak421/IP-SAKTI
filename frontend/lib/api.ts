@@ -59,3 +59,23 @@ export const regulatoryApi = {
     method: 'GET'
   }),
 };
+
+export const agentApi = {
+  query: (query: string, jurisdiction: string = "india") => fetchAPI('/api/v1/agent/query', {
+    method: 'POST',
+    body: JSON.stringify({ query, jurisdiction })
+  }),
+};
+
+export const chatApi = {
+  getSessions: (productId: number) => fetchAPI(`/api/v1/chat/sessions/${productId}`, { method: 'GET' }),
+  createSession: (productId: number, title: string) => fetchAPI(`/api/v1/chat/sessions/${productId}`, {
+    method: 'POST',
+    body: JSON.stringify({ title })
+  }),
+  getMessages: (sessionId: number) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/messages`, { method: 'GET' }),
+  sendMessage: (sessionId: number, text: string) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/message`, {
+    method: 'POST',
+    body: JSON.stringify({ text })
+  })
+};

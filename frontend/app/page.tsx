@@ -6,13 +6,11 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { productApi } from "@/lib/api";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { VortexCanvas } from "@/components/VortexCanvas";
-import { FloatingAgentNodes } from "@/components/FloatingAgentNodes";
+
 import { InteractiveModals } from "@/components/InteractiveModals";
 import { 
   Sparkles, 
   Leaf, 
-  Scale, 
   ShieldCheck, 
   FileText, 
   Plus, 
@@ -24,8 +22,7 @@ import {
   Zap,
   Activity,
   Cpu,
-  Database,
-  Layers
+  Database
 } from "lucide-react";
 
 export default function Home() {
@@ -115,166 +112,16 @@ function DashboardContent() {
             </span>
           </Link>
 
-          {/* Center Links with Hover Glow Indicator */}
-          <nav className="hidden lg:flex items-center space-x-6 text-xs font-semibold text-[#21352A]/80 font-mono">
-            {[
-              { id: 'classifier', label: 'Formulation Classifier' },
-              { id: 'graph', label: 'Knowledge Graph' },
-              { id: 'dossier', label: 'Rule 158B Dossier' },
-              { id: 'tkdl', label: 'TKDL Prior-Art' }
-            ].map((link) => (
-              <button
-                key={link.id}
-                onClick={() => openTabModal(link.id)}
-                className="relative py-1 transition-colors hover:text-[#10B981] group cursor-pointer"
-              >
-                <span>{link.label}</span>
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-[#10B981] opacity-0 group-hover:opacity-100 transition-opacity shadow-[0_0_8px_#10B981]" />
-              </button>
-            ))}
-          </nav>
-
-          {/* Right CTA & User Menu */}
+          {/* Right User Menu */}
           <div className="flex items-center space-x-3">
-            <button
-              onClick={() => openTabModal('audit')}
-              className="bg-[#163C27] text-white px-5 py-2 rounded-full font-medium text-xs sm:text-sm hover:shadow-[0_0_20px_rgba(16,185,129,0.4)] hover:bg-[#10B981] hover:text-[#163C27] transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-            >
-              <Sparkles className="w-3.5 h-3.5" /> Launch Audit
-            </button>
             <UserMenu />
           </div>
         </div>
       </header>
 
-      {/* 3. Hero Section (AgentFlow Grid: 55/45 Desktop Split) */}
-      <section className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-12 overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          
-          {/* Left Column (55% width -> 7 cols in 12-grid layout) */}
-          <div className="lg:col-span-7 space-y-6 z-10">
-            
-            {/* Pill Chip (Status Hook) */}
-            <div className="inline-flex items-center gap-2 bg-emerald-900/5 border border-emerald-800/20 text-[#163C27] font-mono text-xs px-3.5 py-1.5 rounded-full backdrop-blur-md shadow-xs">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10B981] opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10B981]" />
-              </span>
-              <span className="font-bold tracking-wide">✦ AGENTIC AYURVEDIC INTELLIGENCE ENGINE</span>
-            </div>
-
-            {/* Headline (Futuristic Editorial) */}
-            <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-bold tracking-tight text-[#163C27] leading-[1.08] font-serif-heading">
-              AI Agents That{" "}
-              <span className="bg-gradient-to-r from-[#163C27] via-[#10B981] to-[#2D6A4F] bg-clip-text text-transparent">
-                Reason, Protect & Audit
-              </span>{" "}
-              Ayurvedic Formulations.
-            </h1>
-
-            {/* Subtitle */}
-            <p className="text-[#21352A]/85 text-base sm:text-lg max-w-xl font-normal leading-relaxed">
-              Orchestrate autonomous multi-agent RAG pipelines cross-referencing AYUSH Rule 158B, Section 3(p) TKDL exclusions, and biodiversity access guidelines in real time.
-            </p>
-
-            {/* CTA Group */}
-            <div className="pt-2 flex flex-wrap items-center gap-4">
-              <button
-                onClick={() => openTabModal('audit')}
-                className="bg-[#163C27] text-white px-8 py-4 rounded-full font-semibold shadow-[0_10px_25px_-5px_rgba(22,60,39,0.3)] hover:scale-105 hover:bg-[#10B981] hover:text-[#163C27] active:scale-95 transition-all flex items-center gap-3 cursor-pointer group"
-              >
-                <span>Launch Autonomous Audit</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </button>
-
-              <button
-                onClick={() => openTabModal('graph')}
-                className="bg-white/60 border border-[#163C27]/20 text-[#163C27] px-6 py-4 rounded-full font-medium hover:bg-white hover:border-[#10B981] transition-all flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <Layers className="w-4 h-4 text-[#10B981]" />
-                <span>Explore Knowledge Graph</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Right Column (45% width -> 5 cols in 12-grid layout): Particle Vortex & Orbiting Agents */}
-          <div className="lg:col-span-5 relative flex items-center justify-center min-h-[460px]">
-            
-            {/* HTML5 Bio-Luminescent Vortex Canvas */}
-            <VortexCanvas />
-
-            {/* Orbiting Floating Agent Modules */}
-            <FloatingAgentNodes onSelectNode={(nodeId) => openTabModal(nodeId)} />
-          </div>
-
-        </div>
-
-        {/* 4. Technical Framework Strip (Bottom Grid Anchor) */}
-        <div className="mt-16 pt-6 border-t border-[#163C27]/10 flex flex-col items-center justify-center space-y-3">
-          <span className="text-[11px] font-mono font-bold tracking-widest text-[#163C27]/60 uppercase">
-            // FEDERATED COMPLIANCE & REGULATORY PROTOCOLS
-          </span>
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-            {[
-              '[ AYUSH Rule 158B ]',
-              '[ CSIR - TKDL Corpus ]',
-              '[ Biological Diversity Act 2024 ]',
-              '[ WIPO IGC Framework ]',
-              '[ Indian Patent Office Sec 3(p) ]'
-            ].map((badge) => (
-              <span
-                key={badge}
-                className="px-3.5 py-1.5 rounded-full bg-white/70 backdrop-blur-md border border-[#163C27]/12 text-[#163C27] font-mono text-[11px] font-semibold hover:border-[#10B981] hover:text-[#10B981] hover:shadow-[0_0_12px_rgba(16,185,129,0.25)] transition-all cursor-default"
-              >
-                {badge}
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Main Workspace Container: Active Indexed Formulations */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full space-y-8 z-10">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full space-y-8 z-10 pt-16">
         
-        {/* 3 Impact Pillars */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="glass-panel rounded-3xl p-6 shadow-xs space-y-2.5 hover:border-[#10B981]/40 transition">
-            <div className="flex items-center space-x-3 text-[#163C27] font-bold text-sm font-serif-heading">
-              <div className="w-8 h-8 rounded-xl bg-[#E8EFE9] flex items-center justify-center text-[#163C27]">
-                <FileText className="w-4 h-4 text-[#10B981]" />
-              </div>
-              <span>Automated Rule-158B Audits</span>
-            </div>
-            <p className="text-xs text-[#526456] leading-relaxed">
-              Accelerates AYUSH licensing workflows by auto-classifying classical vs proprietary formulations and generating ready dossiers.
-            </p>
-          </div>
-
-          <div className="glass-panel rounded-3xl p-6 shadow-xs space-y-2.5 hover:border-[#10B981]/40 transition">
-            <div className="flex items-center space-x-3 text-[#163C27] font-bold text-sm font-serif-heading">
-              <div className="w-8 h-8 rounded-xl bg-[#E8EFE9] flex items-center justify-center text-[#163C27]">
-                <ShieldCheck className="w-4 h-4 text-[#10B981]" />
-              </div>
-              <span>Sovereign IP Defense</span>
-            </div>
-            <p className="text-xs text-[#526456] leading-relaxed">
-              Pre-screens patent filings against the TKDL corpus to enforce Section 3(p) exclusions and protect traditional heritage.
-            </p>
-          </div>
-
-          <div className="glass-panel rounded-3xl p-6 shadow-xs space-y-2.5 hover:border-[#10B981]/40 transition">
-            <div className="flex items-center space-x-3 text-[#163C27] font-bold text-sm font-serif-heading">
-              <div className="w-8 h-8 rounded-xl bg-[#E8EFE9] flex items-center justify-center text-[#163C27]">
-                <Leaf className="w-4 h-4 text-[#10B981]" />
-              </div>
-              <span>Sourcing & ABS Compliance</span>
-            </div>
-            <p className="text-xs text-[#526456] leading-relaxed">
-              Streamlines Access-and-Benefit-Sharing (ABS) checks with Biodiversity Authorities to protect rare botanical resources.
-            </p>
-          </div>
-        </div>
-
         {/* Recent Formulations Grid */}
         <div className="space-y-4">
           <div className="flex justify-between items-center px-1">

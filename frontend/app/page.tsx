@@ -5,6 +5,7 @@ import { UserMenu } from "@/components/UserMenu";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { productApi } from "@/lib/api";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 
 import { InteractiveModals } from "@/components/InteractiveModals";
@@ -26,14 +27,16 @@ import {
 } from "lucide-react";
 
 export default function Home() {
+  const router = useRouter();
+  
   return (
     <ProtectedRoute>
-      <DashboardContent />
+      <DashboardContent router={router} />
     </ProtectedRoute>
   );
 }
 
-function DashboardContent() {
+function DashboardContent({ router }: { router: any }) {
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -145,7 +148,7 @@ function DashboardContent() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {products.map((p: any) => (
-                <Link key={p.id} href={`/products/${p.id}`} className="block group">
+                <div key={p.id} className="block group cursor-pointer" onClick={() => router.push(`/products/${p.id}`)}>
                   <motion.div 
                     whileHover={{ y: -3 }}
                     className="glass-panel rounded-3xl p-6 hover:border-[#10B981]/50 hover:shadow-md transition-all h-full flex flex-col justify-between"
@@ -170,17 +173,29 @@ function DashboardContent() {
                       </p>
                     </div>
                     
-                    <div className="flex items-center justify-between text-xs border-t border-[#163C27]/08 pt-3.5 mt-2 text-[#637365]">
-                      <span className="flex items-center gap-1 text-[11px] font-mono">
-                        <Clock className="w-3.5 h-3.5" />
-                        {new Date(p.created_at).toLocaleDateString()}
-                      </span>
-                      <span className="text-[#163C27] font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform text-xs font-mono">
-                        Open Workspace &rarr;
-                      </span>
+                    <div className="flex flex-col gap-3 border-t border-[#163C27]/08 pt-3.5 mt-2">
+                      <div className="flex items-center justify-between text-xs text-[#637365]">
+                        <span className="flex items-center gap-1 text-[11px] font-mono">
+                          <Clock className="w-3.5 h-3.5" />
+                          {new Date(p.created_at).toLocaleDateString()}
+                        </span>
+                        <span className="text-[#163C27] font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform text-xs font-mono">
+                          Open Workspace &rarr;
+                        </span>
+                      </div>
+                      
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          router.push(`/products/${p.id}/add-details`);
+                        }}
+                        className="w-full text-center py-2 text-[11px] font-bold text-[#163C27] bg-[#163C27]/5 hover:bg-[#163C27]/10 hover:text-[#10B981] border border-[#163C27]/10 rounded-lg transition-all"
+                      >
+                        + Add More Details
+                      </button>
                     </div>
                   </motion.div>
-                </Link>
+                </div>
               ))}
             </div>
           )}

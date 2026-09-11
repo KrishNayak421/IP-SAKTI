@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+import re
 from agents.context import AgentContext, AgentQueryRequest, AgentQueryResponse
 from agents.llm_provider import LLMProvider
 from agents.legal_ip_agent import LegalIPAgent
@@ -45,6 +46,40 @@ Return a JSON object with a list of agent keys:
     async def run(self, request: AgentQueryRequest) -> AgentQueryResponse:
         request_id = str(uuid.uuid4())
         print(f"[ORCHESTRATOR] Received query: {request.query}")
+        
+        # --- LLM Intent Gate ---
+        intent_prompt = f"""
+Analyze the user query: "{request.query}"
+
+Classify it as either:
+- "CONVERSATIONAL": greetings, thanks, goodbye, simple acknowledgements, casual small talk.
+- "SUBSTANTIVE": anything requiring IP, Ayurveda, legal, regulatory, formulation, prior-art, ABS, or other domain knowledge.
+
+Return a JSON object:
+{{"intent": "CONVERSATIONAL"}} or {{"intent": "SUBSTANTIVE"}}
+"""
+        intent_result = await self.llm.generate_structured(intent_prompt)
+        intent = intent_result.get("intent", "SUBSTANTIVE")
+        
+        if intent == "CONVERSATIONAL":
+            print("[ORCHESTRATOR] Intent: CONVERSATIONAL -> Early exit")
+            
+            response_prompt = f"""
+The user sent a conversational message: "{request.query}"
+Reply with a short, polite, natural response (1-2 sentences). Do not offer legal advice.
+Return ONLY the text response.
+"""
+            conv_response = await self.llm.generate_text(response_prompt)
+            
+            return AgentQueryResponse(
+                request_id=request_id,
+                answer=conv_response or "Hello! How can I assist you with your IP or legal queries today?",
+                agents_used=[],
+                citations=[],
+                confidence={"score": 1.0, "level": "HIGH"},
+                safety={"decision": "SAFE", "requires_escalation": False, "reasoning": "Conversational intent"}
+            )
+        # --- END LLM Intent Gate ---
         
         context = AgentContext(
             request_id=request_id,

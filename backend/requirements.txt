@@ -13,6 +13,7 @@ pinecone
 sentence-transformers
 pymupdf
 tiktoken
+rank-bm25
 
 # --- RAG Pipeline ---
 langgraph

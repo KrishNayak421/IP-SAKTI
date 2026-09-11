@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { productApi, chatApi, voiceApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ReactMarkdown from 'react-markdown';
-import { 
-  Plus, 
+import {
+  Plus,
   MessageSquare,
   SendHorizontal,
   Bot,
@@ -28,6 +28,7 @@ interface Message {
   text: string;
   timestamp: string;
   citations?: { title: string; ref: string; snippet: string }[];
+  quick_actions?: { label: string; url: string; type: string }[];
 }
 
 export default function ProductWorkstationPage() {
@@ -144,10 +145,10 @@ export default function ProductWorkstationPage() {
   const handleSendPrompt = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!inputPrompt.trim() || isProcessing) return;
-    
+
     const text = inputPrompt.trim();
     setInputPrompt('');
-    
+
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST';
     const userMsg: Message = {
       id: `user-temp-${Date.now()}`,
@@ -177,12 +178,13 @@ export default function ProductWorkstationPage() {
         sender: 'agent',
         text: response.agent_message.text,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
-        citations: response.agent_message.citations || []
+        citations: response.agent_message.citations || [],
+        quick_actions: response.quick_actions || []
       };
-      
+
       // Replace the temp user message with DB user message
       setMessages((prev) => [
-        ...prev.filter(m => m.id !== userMsg.id), 
+        ...prev.filter(m => m.id !== userMsg.id),
         {
           id: `user-db-${response.user_message.id}`,
           sender: 'user',
@@ -297,15 +299,15 @@ export default function ProductWorkstationPage() {
   return (
     <ProtectedRoute>
       <div className="h-screen w-full flex bg-[#F7F4EC] text-[#123321] overflow-hidden">
-        
+
         {/* ======================================================================= */}
         {/* LEFT CHAT HISTORY SIDEBAR */}
         {/* ======================================================================= */}
         <aside className="w-[260px] bg-[#F7F4EC]/80 border-r border-[#123321]/10 flex flex-col shrink-0">
-          
+
           {/* Top Actions */}
           <div className="p-3">
-            <button 
+            <button
               onClick={handleNewChat}
               className="w-full bg-[#123321] text-white py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm hover:bg-[#1B4D31] transition-colors"
             >
@@ -315,14 +317,14 @@ export default function ProductWorkstationPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto px-3 py-2 space-y-6">
-            
+
             <div className="space-y-1">
               <div className="text-xs font-semibold text-[#123321]/50 px-2 py-1 mb-1">Previous Chats</div>
               {sessions.length === 0 ? (
                 <div className="text-xs text-[#123321]/40 px-2 italic">No past chats</div>
               ) : (
                 sessions.map(sess => (
-                  <button 
+                  <button
                     key={sess.id}
                     onClick={() => selectSession(sess.id)}
                     className={`w-full text-left px-2 py-2 rounded-lg text-sm truncate flex items-center gap-2 transition ${activeSessionId === sess.id ? 'bg-[#123321]/10 text-[#123321] font-semibold' : 'hover:bg-[#123321]/5 text-[#123321]/80'}`}
@@ -349,7 +351,7 @@ export default function ProductWorkstationPage() {
         {/* CENTER CONVERSATIONAL STAGE */}
         {/* ======================================================================= */}
         <main className="flex-1 flex flex-col relative cyber-canvas-bg bg-fixed">
-          
+
           {/* Header Strip */}
           <header className="h-20 shrink-0 w-full z-10 border-b border-[#163C27]/10 bg-white/60 backdrop-blur-md flex items-center justify-between px-6">
             <div className="flex items-center gap-4">
@@ -377,14 +379,14 @@ export default function ProductWorkstationPage() {
           </header>
 
           <div className="flex-1 flex flex-col items-center w-full max-w-4xl mx-auto h-full px-4 pt-6 pb-4 overflow-hidden">
-            
+
             {/* Empty State / Welcome Screen */}
             {messages.length === 0 ? (
               <div className="flex-1 w-full flex flex-col items-center justify-center -mt-10">
                 <h2 className="text-3xl font-serif text-[#123321] mb-8 tracking-tight">
                   How can I help, Pratham?
                 </h2>
-                
+
                 {/* Search / Input Box - Empty State */}
                 <div className="w-full max-w-2xl bg-white border border-[#123321]/20 rounded-full shadow-lg flex items-center p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all z-20">
                   <textarea
@@ -398,11 +400,10 @@ export default function ProductWorkstationPage() {
                   />
                   <button
                     onClick={handleMicClick}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mx-1 ${
-                      isRecording 
-                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mx-1 ${isRecording
+                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
                         : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
-                    }`}
+                      }`}
                     title={isRecording ? "Stop Recording" : "Speak in Hindi"}
                   >
                     {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
@@ -423,7 +424,7 @@ export default function ProductWorkstationPage() {
                     <path d="M100,0 C50,20 50,80 0,100" strokeWidth="1.5" strokeDasharray="4 4" />
                     <polygon points="0,100 8,95 8,105" fill="currentColor" stroke="none" />
                   </svg>
-                  
+
                   {/* Right Connection SVG */}
                   <svg className="absolute right-[20%] -top-10 w-24 h-12 text-[#123321]/20 stroke-current fill-none" viewBox="0 0 100 100" preserveAspectRatio="none">
                     <path d="M0,0 C50,20 50,80 100,100" strokeWidth="1.5" strokeDasharray="4 4" />
@@ -431,8 +432,8 @@ export default function ProductWorkstationPage() {
                   </svg>
 
                   {/* Left Suggestion */}
-                  <button 
-                    onClick={() => setInputPrompt("What are the specific clinical safety dossier documents required under Rule 158B?")} 
+                  <button
+                    onClick={() => setInputPrompt("What are the specific clinical safety dossier documents required under Rule 158B?")}
                     className="flex-1 bg-white/70 backdrop-blur-md border border-[#123321]/10 rounded-xl p-4 hover:bg-white/95 hover:border-[#10B981] hover:shadow-md transition-all text-left group shadow-sm flex flex-col justify-center"
                   >
                     <p className="text-xs font-semibold text-[#123321] group-hover:text-[#10B981] transition">Rule 158B Requirements</p>
@@ -440,8 +441,8 @@ export default function ProductWorkstationPage() {
                   </button>
 
                   {/* Right Suggestion */}
-                  <button 
-                    onClick={() => setInputPrompt("Is this formulation excluded from patents under Section 3(p) as traditional knowledge?")} 
+                  <button
+                    onClick={() => setInputPrompt("Is this formulation excluded from patents under Section 3(p) as traditional knowledge?")}
                     className="flex-1 bg-white/70 backdrop-blur-md border border-[#123321]/10 rounded-xl p-4 hover:bg-white/95 hover:border-[#10B981] hover:shadow-md transition-all text-left group shadow-sm flex flex-col justify-center"
                   >
                     <p className="text-xs font-semibold text-[#123321] group-hover:text-[#10B981] transition">Section 3(p) Patentability</p>
@@ -454,7 +455,7 @@ export default function ProductWorkstationPage() {
               <div className="flex-1 w-full overflow-y-auto pr-2 space-y-6 pb-6 scroll-smooth">
                 {messages.map((msg) => (
                   <div key={msg.id} className={`flex gap-4 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    
+
                     {/* Agent Avatar */}
                     {msg.sender === 'agent' && (
                       <div className="w-8 h-8 rounded-full bg-[#123321] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
@@ -463,7 +464,7 @@ export default function ProductWorkstationPage() {
                     )}
 
                     <div className={`max-w-[85%] ${msg.sender === 'user' ? 'bg-[#123321] text-white' : 'bg-white/90 border border-[#123321]/15'} px-5 py-4 rounded-2xl shadow-sm text-sm leading-relaxed`}>
-                      
+
                       {/* Markdown Content */}
                       <div className={`prose prose-sm max-w-none ${msg.sender === 'user' ? 'prose-invert' : 'prose-emerald'}
                         prose-p:my-1 prose-headings:mb-2 prose-headings:mt-4 prose-li:my-0.5
@@ -495,14 +496,35 @@ export default function ProductWorkstationPage() {
                       {msg.citations && msg.citations.length > 0 && (
                         <div className="mt-4 pt-3 border-t border-black/10 flex flex-wrap gap-2">
                           {msg.citations.map((cite, idx) => (
-                            <button 
-                              key={idx} 
+                            <button
+                              key={idx}
                               onClick={() => handleCitationClick(cite.ref, msg.citations)}
                               className="group relative cursor-pointer inline-flex items-center justify-center bg-[#E8EFE9] text-[#123321] text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border border-[#123321]/10 hover:bg-[#10B981] hover:text-white transition"
                             >
                               [{idx + 1}] {cite.title}
                             </button>
                           ))}
+                        </div>
+                      )}
+
+                      {/* Quick Actions (Official Resource Navigator) */}
+                      {msg.quick_actions && msg.quick_actions.length > 0 && (
+                        <div className="mt-3 pt-3 border-t border-black/10">
+                          <span className="text-[11px] font-mono font-bold text-[#123321] block tracking-wider mb-2">
+                            QUICK ACTIONS
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {msg.quick_actions.map((action, idx) => (
+                              <button
+                                key={idx}
+                                onClick={() => window.open(action.url, '_blank')}
+                                className="bg-white border border-[#10B981]/40 text-[#123321] px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-[#10B981]/10 hover:border-[#10B981] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                                <span>{action.label}</span>
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -515,7 +537,7 @@ export default function ProductWorkstationPage() {
                     )}
                   </div>
                 ))}
-                
+
                 {isProcessing && (
                   <div className="flex gap-4 justify-start">
                     <div className="w-8 h-8 rounded-full bg-[#163C27] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
@@ -550,11 +572,10 @@ export default function ProductWorkstationPage() {
                   />
                   <button
                     onClick={handleMicClick}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mb-1 mx-1 ${
-                      isRecording 
-                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mb-1 mx-1 ${isRecording
+                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
                         : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
-                    }`}
+                      }`}
                     title={isRecording ? "Stop Recording" : "Speak in Hindi"}
                   >
                     {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
@@ -572,7 +593,7 @@ export default function ProductWorkstationPage() {
                 </div>
               </div>
             )}
-            
+
           </div>
         </main>
 
@@ -595,14 +616,14 @@ export default function ProductWorkstationPage() {
                 <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Source Document</h4>
                 <p className="text-sm font-semibold text-[#123321] leading-snug">{activeCitation.title}</p>
               </div>
-              
+
               <div>
                 <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Reference ID</h4>
                 <div className="bg-[#F7F4EC] border border-[#123321]/5 p-2 rounded-md">
                   <p className="text-[11px] font-mono text-[#123321]/70 break-all">{activeCitation.ref}</p>
                 </div>
               </div>
-              
+
               <div>
                 <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Evidence Snippet</h4>
                 <div className="text-sm text-[#123321]/90 bg-emerald-50/60 p-4 rounded-xl border border-emerald-100 italic leading-relaxed shadow-sm">
@@ -616,7 +637,7 @@ export default function ProductWorkstationPage() {
                 <ul className="space-y-2">
                   <li>
                     <a href="https://cdsco.gov.in/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[#163C27] hover:text-[#10B981] p-2 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-100">
-                      <Compass className="w-3.5 h-3.5" /> 
+                      <Compass className="w-3.5 h-3.5" />
                       Drugs & Cosmetics Act, 1940
                     </a>
                   </li>
@@ -637,7 +658,7 @@ export default function ProductWorkstationPage() {
             </div>
           </aside>
         )}
-        
+
       </div>
     </ProtectedRoute>
   );

@@ -33,6 +33,7 @@ interface Message {
   confidence?: string;
   points?: string[];
   citations?: { title: string; ref: string; snippet: string }[];
+  quick_actions?: { label: string; url: string; type: string }[];
 }
 
 export default function ChatbotPage() {
@@ -134,7 +135,8 @@ export default function ChatbotPage() {
           title: c.source_title || 'Reference',
           ref: c.chunk_id || '',
           snippet: c.text
-        })) || []
+        })) || [],
+        quick_actions: response.quick_actions || []
       };
       setMessages((prev) => [...prev, agentMsg]);
     } catch (error) {
@@ -423,6 +425,27 @@ export default function ChatbotPage() {
                                   ))}
                                 </div>
                               )}
+                            </div>
+                          )}
+
+                          {/* Quick Actions (Official Resource Navigator) */}
+                          {msg.quick_actions && msg.quick_actions.length > 0 && (
+                            <div className="pt-3 border-t border-[#123321]/10 space-y-2">
+                              <span className="text-[11px] font-mono font-bold text-[#123321] block tracking-wider">
+                                OFFICIAL QUICK ACTIONS
+                              </span>
+                              <div className="flex flex-wrap gap-2">
+                                {msg.quick_actions.map((action, idx) => (
+                                  <button
+                                    key={idx}
+                                    onClick={() => window.open(action.url, '_blank')}
+                                    className="bg-white border border-[#10B981]/40 text-[#123321] px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-[#10B981]/10 hover:border-[#10B981] transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5 text-[#10B981] stroke-[2]" />
+                                    <span>{action.label}</span>
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           )}
 

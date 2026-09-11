@@ -83,7 +83,8 @@ async def send_message(session_id: int, msg_data: ChatMessageCreate, db: Session
             "user_message": user_msg,
             "agent_message": agent_msg,
             "confidence": agent_response.confidence if isinstance(agent_response.confidence, dict) else (agent_response.confidence.model_dump() if hasattr(agent_response.confidence, 'model_dump') else agent_response.confidence),
-            "agents_used": agent_response.agents_used
+            "agents_used": agent_response.agents_used,
+            "quick_actions": agent_response.quick_actions
         }
         
     except Exception as e:

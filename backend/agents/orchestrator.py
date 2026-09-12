@@ -254,25 +254,32 @@ Return ONLY the text response.
         print(f"[ORCHESTRATOR] Completed Evidence & Safety validation")
         print(f"[ORCHESTRATOR] Safety Decision: {context.safety_decision.decision}")
         
-        # Fallback Router: If confidence is LOW or evidence is insufficient, route directly to LLM
-        if context.confidence.level == "LOW" or context.safety_decision.decision in ["ABSTAIN", "ESCALATE"]:
-            print("[ORCHESTRATOR] Routing to LLM (Insufficient RAG evidence)")
+        # Fallback Router: Only route to general LLM if evidence was truly missing or agent abstained
+        has_citations = bool(context.citations)
+        needs_fallback = (context.safety_decision.decision in ["ABSTAIN", "ESCALATE"]) or (not has_citations and context.confidence.level == "LOW") or not context.final_answer
+
+        if needs_fallback:
+            print(f"[ORCHESTRATOR] Routing to LLM fallback (Citations present: {has_citations}, Decision: {context.safety_decision.decision})")
             
+            evidence_snippet = ""
+            if has_citations:
+                evidence_snippet = "\n\nAvailable references:\n" + "\n".join([f"- {c.source_title}: {c.text[:200]}" for c in context.citations[:3]])
+
             fallback_prompt = f"""
 You are an expert legal and regulatory assistant specializing in Indian IP, Traditional Knowledge, and Formulations.
 The user asked: "{request.query}"
+{evidence_snippet}
 
-Please provide a highly accurate, comprehensive, and helpful answer based on your broad pre-trained knowledge.
+Please provide an authoritative, legally grounded, and helpful answer.
 Ensure your tone is professional, objective, and clearly structured. 
-Do not hallucinate specific citations if you do not know them perfectly, but do provide the legal or regulatory principles that apply.
+If relevant Indian laws or rules apply, explain their principles clearly and guide the user on procedural compliance.
 """
             llm_fallback_answer = await self.llm.generate_text(fallback_prompt)
             
             if llm_fallback_answer:
                 context.final_answer = llm_fallback_answer
-                # Adjust safety decision since we used a general LLM bypass
                 context.safety_decision.decision = "ANSWER_WITH_CAUTION"
-                context.safety_decision.reasoning = "Answer generated via direct LLM fallback due to insufficient corpus evidence."
+                context.safety_decision.reasoning = "Answer supplemented via LLM knowledge based on available regulatory context."
         
         # Format Final Response
         citations_dict = [c.dict() for c in context.citations]

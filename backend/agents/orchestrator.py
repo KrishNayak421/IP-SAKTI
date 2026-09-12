@@ -104,6 +104,20 @@ Return a JSON object with a list of agent keys:
     async def run(self, request: AgentQueryRequest) -> AgentQueryResponse:
         request_id = str(uuid.uuid4())
         print(f"[ORCHESTRATOR] Received query: {request.query}")
+
+        # Check Upstash Redis Response Cache (TTL: 24 hours)
+        cs = None
+        ans_cache_key = None
+        try:
+            from services.cache_service import get_cache_service
+            cs = get_cache_service()
+            ans_cache_key = cs.hash_key("agent:ans", request.query)
+            cached_resp = await cs.get_json(ans_cache_key)
+            if cached_resp is not None and isinstance(cached_resp, dict):
+                print(f"[ORCHESTRATOR] Response Cache HIT in <20ms for query: '{request.query[:50]}'")
+                return AgentQueryResponse(**cached_resp)
+        except Exception as ce:
+            print(f"[ORCHESTRATOR] Response cache lookup error: {ce}")
         
         # --- LLM Intent Gate ---
         intent_prompt = f"""
@@ -292,7 +306,7 @@ If relevant Indian laws or rules apply, explain their principles clearly and gui
         if unfoldip_used:
             agents_used_list.append("UnfoldIP")
             
-        return AgentQueryResponse(
+        final_resp = AgentQueryResponse(
             request_id=context.request_id,
             answer=context.final_answer or "An error occurred while generating the response.",
             agents_used=agents_used_list,
@@ -301,6 +315,15 @@ If relevant Indian laws or rules apply, explain their principles clearly and gui
             confidence=context.confidence.dict() if context.confidence else {},
             safety=context.safety_decision.dict() if context.safety_decision else {}
         )
+
+        # Store in Upstash Redis (TTL: 24h = 86400s)
+        if cs and ans_cache_key:
+            try:
+                await cs.set_json(ans_cache_key, final_resp.model_dump(), ex=86400)
+            except Exception as ce:
+                print(f"[ORCHESTRATOR] Failed to cache agent response: {ce}")
+
+        return final_resp
 
     async def _run_agent_safe(self, agent, context):
         try:

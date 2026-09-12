@@ -54,6 +54,21 @@ class RAGAdapter:
                 print(f"[RAG_ADAPTER] Domains {domains} not in index; searching entire corpus.")
                 valid_domains = None
 
+        # Check Upstash Redis Cache for complete Hybrid RAG result
+        cs = None
+        cache_key = None
+        try:
+            from services.cache_service import get_cache_service
+            cs = get_cache_service()
+            domain_key_part = ",".join(sorted(valid_domains)) if valid_domains else "all"
+            cache_key = cs.hash_key("rag:evidence", clean_query, domain_key_part, str(top_k))
+            cached_evidence = await cs.get_json(cache_key)
+            if cached_evidence is not None and isinstance(cached_evidence, list) and len(cached_evidence) > 0:
+                print(f"[RAG_ADAPTER] Cache HIT: returning {len(cached_evidence)} cached chunks (<10ms)")
+                return cached_evidence
+        except Exception as ce:
+            print(f"[RAG_ADAPTER] Cache lookup error (continuing live retrieval): {ce}")
+
         # 2. Dense Semantic Retrieval (BGE-M3 + Pinecone)
         try:
             dense_docs = retrieve_dense(query=clean_query, domains=valid_domains, top_k=max(25, top_k * 2))
@@ -119,4 +134,12 @@ class RAGAdapter:
             results.append(doc_copy)
 
         print(f"[RAG_ADAPTER] Successfully retrieved {len(results)} high-confidence candidate chunks.")
+
+        # Cache results in Upstash Redis (TTL: 7 days)
+        if cs and cache_key and results:
+            try:
+                await cs.set_json(cache_key, results, ex=604800)
+            except Exception as ce:
+                print(f"[RAG_ADAPTER] Failed to write cache: {ce}")
+
         return results

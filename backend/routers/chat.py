@@ -72,21 +72,38 @@ async def send_message(session_id: int, msg_data: ChatMessageCreate, db: Session
     db.add(user_msg)
     db.commit()
 
-    # Fetch Product Context
-    product = db.query(Product).filter(Product.id == session.product_id).first()
+    # Fetch Product Context (with Upstash Redis cache)
     context_text = ""
-    if product:
-        context_parts = []
-        if product.name: context_parts.append(f"Name: {product.name}")
-        if product.description: context_parts.append(f"Description: {product.description}")
-        if product.ingredients: context_parts.append(f"Ingredients: {product.ingredients}")
-        if product.dosage_form: context_parts.append(f"Dosage Form: {product.dosage_form}")
-        if product.shelf_life: context_parts.append(f"Shelf Life: {product.shelf_life}")
-        if product.batch_size: context_parts.append(f"Batch Size: {product.batch_size}")
-        if product.manufacturing_process: context_parts.append(f"Manufacturing Process: {product.manufacturing_process}")
-        
-        if context_parts:
-            context_text = f"\n\n[System Note - Product Context for Analysis: {', '.join(context_parts)}]"
+    prod_cache_key = f"prod:ctx:{session.product_id}"
+    cs = None
+    try:
+        from services.cache_service import get_cache_service
+        cs = get_cache_service()
+        cached_ctx = await cs.get(prod_cache_key)
+        if cached_ctx:
+            context_text = cached_ctx
+    except Exception:
+        pass
+
+    if not context_text:
+        product = db.query(Product).filter(Product.id == session.product_id).first()
+        if product:
+            context_parts = []
+            if product.name: context_parts.append(f"Name: {product.name}")
+            if product.description: context_parts.append(f"Description: {product.description}")
+            if product.ingredients: context_parts.append(f"Ingredients: {product.ingredients}")
+            if product.dosage_form: context_parts.append(f"Dosage Form: {product.dosage_form}")
+            if product.shelf_life: context_parts.append(f"Shelf Life: {product.shelf_life}")
+            if product.batch_size: context_parts.append(f"Batch Size: {product.batch_size}")
+            if product.manufacturing_process: context_parts.append(f"Manufacturing Process: {product.manufacturing_process}")
+            
+            if context_parts:
+                context_text = f"\n\n[System Note - Product Context for Analysis: {', '.join(context_parts)}]"
+                if cs:
+                    try:
+                        await cs.set(prod_cache_key, context_text, ex=3600)
+                    except Exception:
+                        pass
 
     # 2. Query Agent Orchestrator
     try:

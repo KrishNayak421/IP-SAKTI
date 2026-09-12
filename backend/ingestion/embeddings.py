@@ -88,6 +88,31 @@ class EmbeddingService:
         return result
     
     def embed_single(self, text: str) -> List[float]:
-        """Embed a single text string."""
-        result = self.embed_texts([text])
-        return result[0] if result else []
+        """Embed a single text string (with Upstash Redis caching)."""
+        if not text or not text.strip():
+            return []
+
+        clean_text = text.strip()
+        try:
+            from services.cache_service import get_cache_service
+            cs = get_cache_service()
+            cache_key = cs.hash_key("embed:bge_m3", clean_text)
+            cached = cs.get_json_sync(cache_key)
+            if cached is not None and isinstance(cached, list):
+                return cached
+        except Exception:
+            pass
+
+        result = self.embed_texts([clean_text])
+        embedding = result[0] if result else []
+
+        if embedding:
+            try:
+                from services.cache_service import get_cache_service
+                cs = get_cache_service()
+                cache_key = cs.hash_key("embed:bge_m3", clean_text)
+                cs.set_json_sync(cache_key, embedding, ex=2592000)  # 30 days TTL
+            except Exception:
+                pass
+
+        return embedding

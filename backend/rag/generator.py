@@ -42,7 +42,7 @@ Do not hallucinate specific citations if you do not know them perfectly, but do 
             response = client.chat.completions.create(
                 model="google/gemini-2.5-flash-lite",
                 messages=[{"role": "user", "content": fallback_prompt}],
-                max_tokens=4000
+                max_tokens=2000
             )
             llm_fallback_answer = response.choices[0].message.content.strip()
             state["answer"] = llm_fallback_answer
@@ -115,7 +115,7 @@ Return a JSON object exactly matching this structure:
             model="google/gemini-2.5-flash-lite",
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
-            max_tokens=4000
+            max_tokens=2000
         )
         print("[RAG_GENERATOR] Gemini response received")
         content = response.choices[0].message.content.strip()

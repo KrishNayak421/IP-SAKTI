@@ -13,6 +13,7 @@ pinecone
 sentence-transformers
 pymupdf
 tiktoken
+rank-bm25
 
 # --- RAG Pipeline ---
 langgraph
@@ -20,3 +21,5 @@ langchain-core
 openai
 pydantic-settings
 
+# --- External Connectors ---
+mcp

@@ -276,6 +276,10 @@ export default function ProductWorkstationPage() {
         currentSessionId = activeSessionId;
       }
 
+      if (currentSessionId === null) {
+        throw new Error("Failed to create or determine chat session");
+      }
+
       const response = await chatApi.sendMessage(currentSessionId, text);
       const agentMsg: Message = {
         id: `agent-db-${response.agent_message.id}`,
@@ -478,19 +482,17 @@ export default function ProductWorkstationPage() {
                     <div
                       key={sess.id}
                       onClick={() => selectSession(sess.id)}
-                      className={`group w-full text-left px-2.5 py-2 rounded-lg text-[14px] flex items-center justify-between gap-2 transition cursor-pointer ${
-                        activeSessionId === sess.id
-                          ? 'bg-[#123321]/10 text-[#123321] font-semibold'
-                          : 'hover:bg-[#123321]/5 text-[#123321]/80'
-                      }`}
+                      className={`group w-full text-left px-2.5 py-2 rounded-lg text-[14px] flex items-center justify-between gap-2 transition cursor-pointer ${activeSessionId === sess.id
+                        ? 'bg-[#123321]/10 text-[#123321] font-semibold'
+                        : 'hover:bg-[#123321]/5 text-[#123321]/80'
+                        }`}
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
                         <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-50 group-hover:opacity-75" />
                         <span className="truncate">{sess.title}</span>
                       </div>
-                      <div className={`items-center gap-1 shrink-0 ${
-                        activeSessionId === sess.id ? 'flex' : 'hidden group-hover:flex'
-                      }`}>
+                      <div className={`items-center gap-1 shrink-0 ${activeSessionId === sess.id ? 'flex' : 'hidden group-hover:flex'
+                        }`}>
                         <button
                           type="button"
                           onClick={(e) => handleStartRename(sess, e)}
@@ -653,16 +655,15 @@ export default function ProductWorkstationPage() {
                     className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-32 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
                     rows={1}
                   />
-                  
+
                   <div className="relative flex items-center shrink-0">
-                    <button 
+                    <button
                       type="button"
                       onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-                      className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${
-                        unfoldipStatus === 'connected' 
-                          ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
-                          : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
-                      }`}
+                      className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${unfoldipStatus === 'connected'
+                        ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
+                        : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
+                        }`}
                     >
                       {unfoldipStatus === 'connected' ? (
                         <>
@@ -676,7 +677,7 @@ export default function ProductWorkstationPage() {
                         </>
                       )}
                     </button>
-                    
+
                     {isPopoverOpen && (
                       <div className="absolute bottom-full right-0 mb-3 w-72 bg-white border border-[#123321]/15 rounded-xl shadow-lg overflow-hidden z-[60]">
                         <div className="bg-[#F7F4EC] p-3 border-b border-[#123321]/10 text-left">
@@ -722,8 +723,8 @@ export default function ProductWorkstationPage() {
                   <button
                     onClick={handleMicClick}
                     className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mx-1 ${isRecording
-                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
-                        : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
+                      ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
+                      : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
                       }`}
                     title={isRecording ? "Stop Recording" : "Speak in Hindi"}
                   >
@@ -891,16 +892,15 @@ export default function ProductWorkstationPage() {
                     className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-48 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
                     rows={1}
                   />
-                  
+
                   <div className="relative flex items-center shrink-0 mb-1">
-                    <button 
+                    <button
                       type="button"
                       onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-                      className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${
-                        unfoldipStatus === 'connected' 
-                          ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
-                          : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
-                      }`}
+                      className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${unfoldipStatus === 'connected'
+                        ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
+                        : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
+                        }`}
                     >
                       {unfoldipStatus === 'connected' ? (
                         <>
@@ -914,7 +914,7 @@ export default function ProductWorkstationPage() {
                         </>
                       )}
                     </button>
-                    
+
                     {isPopoverOpen && (
                       <div className="absolute bottom-full right-0 mb-3 w-72 bg-white border border-[#123321]/15 rounded-xl shadow-lg overflow-hidden z-[60]">
                         <div className="bg-[#F7F4EC] p-3 border-b border-[#123321]/10 text-left">
@@ -960,8 +960,8 @@ export default function ProductWorkstationPage() {
                   <button
                     onClick={handleMicClick}
                     className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mb-1 mx-1 ${isRecording
-                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
-                        : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
+                      ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
+                      : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
                       }`}
                     title={isRecording ? "Stop Recording" : "Speak in Hindi"}
                   >
@@ -1047,95 +1047,95 @@ export default function ProductWorkstationPage() {
         )}
 
       </div>
-      
-        {/* Auth Modal */}
-        {showAuthModal && (
-          <div className="fixed inset-0 bg-[#123321]/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#123321]/10">
-              <div className="flex items-center justify-center w-12 h-12 bg-[#F7F4EC] rounded-full mx-auto mb-4 border border-[#123321]/10 text-[#123321]">
-                <Network className="w-6 h-6 stroke-[1.5]" />
-              </div>
-              <h3 className="text-lg font-bold text-center text-[#123321] mb-2">Connect UnfoldIP</h3>
-              
-              <div className="space-y-3 text-[14px] text-[#123321]/80 font-sans bg-[#F7F4EC]/50 p-4 rounded-xl border border-[#123321]/5">
-                <p><strong>UnfoldIP is an external patent research service.</strong></p>
-                <p>IP-SAKTI does not provide an UnfoldIP subscription. You must have your own UnfoldIP account.</p>
-                <p>By continuing, you authorize IP-SAKTI to access UnfoldIP's patent research tools on your behalf.</p>
-                <p>Access is read-only and is limited to the capabilities provided by the UnfoldIP MCP connector. IP-SAKTI does not receive your UnfoldIP password.</p>
-              </div>
 
-              <div className="flex items-center gap-3 mt-6">
-                <button 
-                  onClick={() => setShowAuthModal(false)}
-                  className="flex-1 py-2.5 bg-white border border-[#123321]/20 text-[#123321] rounded-lg font-semibold hover:bg-gray-50 transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button 
-                  onClick={handleConnectUnfoldip}
-                  className="flex-1 py-2.5 bg-[#123321] text-white rounded-lg font-semibold hover:bg-[#1B4D31] transition shadow-sm cursor-pointer"
-                >
-                  Authorize UnfoldIP
-                </button>
-              </div>
+      {/* Auth Modal */}
+      {showAuthModal && (
+        <div className="fixed inset-0 bg-[#123321]/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#123321]/10">
+            <div className="flex items-center justify-center w-12 h-12 bg-[#F7F4EC] rounded-full mx-auto mb-4 border border-[#123321]/10 text-[#123321]">
+              <Network className="w-6 h-6 stroke-[1.5]" />
+            </div>
+            <h3 className="text-lg font-bold text-center text-[#123321] mb-2">Connect UnfoldIP</h3>
+
+            <div className="space-y-3 text-[14px] text-[#123321]/80 font-sans bg-[#F7F4EC]/50 p-4 rounded-xl border border-[#123321]/5">
+              <p><strong>UnfoldIP is an external patent research service.</strong></p>
+              <p>IP-SAKTI does not provide an UnfoldIP subscription. You must have your own UnfoldIP account.</p>
+              <p>By continuing, you authorize IP-SAKTI to access UnfoldIP's patent research tools on your behalf.</p>
+              <p>Access is read-only and is limited to the capabilities provided by the UnfoldIP MCP connector. IP-SAKTI does not receive your UnfoldIP password.</p>
+            </div>
+
+            <div className="flex items-center gap-3 mt-6">
+              <button
+                onClick={() => setShowAuthModal(false)}
+                className="flex-1 py-2.5 bg-white border border-[#123321]/20 text-[#123321] rounded-lg font-semibold hover:bg-gray-50 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConnectUnfoldip}
+                className="flex-1 py-2.5 bg-[#123321] text-white rounded-lg font-semibold hover:bg-[#1B4D31] transition shadow-sm cursor-pointer"
+              >
+                Authorize UnfoldIP
+              </button>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Delete Chat Confirmation Modal */}
-        {deletingSessionId !== null && (
+      {/* Delete Chat Confirmation Modal */}
+      {deletingSessionId !== null && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-fadeIn"
+          onClick={() => {
+            if (!isDeleting) setDeletingSessionId(null);
+          }}
+        >
           <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-fadeIn"
-            onClick={() => {
-              if (!isDeleting) setDeletingSessionId(null);
-            }}
+            className="bg-white rounded-2xl border border-[#123321]/15 p-6 max-w-md w-full shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className="bg-white rounded-2xl border border-[#123321]/15 p-6 max-w-md w-full shadow-2xl space-y-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-3 text-red-600">
-                <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
-                  <Trash2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-[#14281D]">Delete Chat Session?</h3>
-                  <p className="text-xs text-[#637365]">This action cannot be undone.</p>
-                </div>
+            <div className="flex items-center gap-3 text-red-600">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
               </div>
-
-              <p className="text-sm text-[#14281D]/80 leading-relaxed">
-                Are you sure you want to delete <span className="font-semibold text-[#123321]">"{sessions.find(s => s.id === deletingSessionId)?.title || 'this chat'}"</span>? All messages and citations in this conversation will be permanently removed.
-              </p>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  disabled={isDeleting}
-                  onClick={() => setDeletingSessionId(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#123321] hover:bg-[#123321]/5 border border-[#123321]/15 transition disabled:opacity-50 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isDeleting}
-                  onClick={() => handleDeleteSession(deletingSessionId)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-red-600 hover:bg-red-700 shadow-sm transition disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
-                >
-                  {isDeleting ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Deleting...</span>
-                    </>
-                  ) : (
-                    <span>Delete Chat</span>
-                  )}
-                </button>
+              <div>
+                <h3 className="text-base font-bold text-[#14281D]">Delete Chat Session?</h3>
+                <p className="text-xs text-[#637365]">This action cannot be undone.</p>
               </div>
             </div>
+
+            <p className="text-sm text-[#14281D]/80 leading-relaxed">
+              Are you sure you want to delete <span className="font-semibold text-[#123321]">"{sessions.find(s => s.id === deletingSessionId)?.title || 'this chat'}"</span>? All messages and citations in this conversation will be permanently removed.
+            </p>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeletingSessionId(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#123321] hover:bg-[#123321]/5 border border-[#123321]/15 transition disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => handleDeleteSession(deletingSessionId)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-red-600 hover:bg-red-700 shadow-sm transition disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+              >
+                {isDeleting ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <span>Delete Chat</span>
+                )}
+              </button>
+            </div>
           </div>
-        )}
+        </div>
+      )}
     </ProtectedRoute>
   );
 }

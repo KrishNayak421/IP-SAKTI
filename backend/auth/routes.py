@@ -88,8 +88,8 @@ async def callback(code: str, response: Response, db: Session = Depends(get_db))
         key="access_token",
         value=jwt_token,
         httponly=True,
-        secure=settings.COOKIE_SECURE,
-        samesite="lax",
+        secure=True,
+        samesite="none",
         max_age=7 * 24 * 60 * 60, # 7 days
     )
     return redirect_response
@@ -112,8 +112,8 @@ def logout():
         key="access_token",
         value="",
         httponly=True,
-        secure=settings.COOKIE_SECURE,
-        samesite="lax",
+        secure=True,
+        samesite="none",
         max_age=0,
     )
     return {"message": "Logged out successfully"}

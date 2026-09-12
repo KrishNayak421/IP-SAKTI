@@ -73,6 +73,13 @@ export const chatApi = {
     method: 'POST',
     body: JSON.stringify({ title })
   }),
+  updateSession: (sessionId: number, title: string) => fetchAPI(`/api/v1/chat/sessions/${sessionId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title })
+  }),
+  deleteSession: (sessionId: number) => fetchAPI(`/api/v1/chat/sessions/${sessionId}`, {
+    method: 'DELETE'
+  }),
   getMessages: (sessionId: number) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/messages`, { method: 'GET' }),
   sendMessage: (sessionId: number, text: string) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/message`, {
     method: 'POST',

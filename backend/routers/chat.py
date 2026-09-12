@@ -14,6 +14,9 @@ orchestrator = Orchestrator()
 class ChatSessionCreate(BaseModel):
     title: str
 
+class ChatSessionUpdate(BaseModel):
+    title: str
+
 class ChatMessageCreate(BaseModel):
     text: str
 
@@ -29,6 +32,29 @@ def create_session(product_id: int, session_data: ChatSessionCreate, db: Session
     db.commit()
     db.refresh(db_session)
     return db_session
+
+@router.patch("/sessions/{session_id}")
+@router.put("/sessions/{session_id}")
+def update_session(session_id: int, session_data: ChatSessionUpdate, db: Session = Depends(get_db)):
+    session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    clean_title = session_data.title.strip()
+    if not clean_title:
+        raise HTTPException(status_code=400, detail="Title cannot be empty")
+    session.title = clean_title
+    db.commit()
+    db.refresh(session)
+    return session
+
+@router.delete("/sessions/{session_id}")
+def delete_session(session_id: int, db: Session = Depends(get_db)):
+    session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    db.delete(session)
+    db.commit()
+    return {"status": "success", "message": "Session deleted successfully", "id": session_id}
 
 @router.get("/sessions/{session_id}/messages")
 def get_messages(session_id: int, db: Session = Depends(get_db)):

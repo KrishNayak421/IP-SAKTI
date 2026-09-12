@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Loader2, ArrowRight } from "lucide-react";
 import { VortexCanvas } from "@/components/VortexCanvas";
 import { FloatingAgentNodes } from "@/components/FloatingAgentNodes";
+import { API_URL } from "@/lib/api";
 
 export default function LoginPage() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -21,7 +22,7 @@ export default function LoginPage() {
   const handleGoogleLogin = () => {
     setIsRedirecting(true);
     // Redirects to FastAPI backend which handles the Google OAuth flow
-    window.location.href = "http://localhost:8000/auth/login";
+    window.location.href = `${API_URL}/auth/login`;
   };
 
   if (isLoading || isAuthenticated) {

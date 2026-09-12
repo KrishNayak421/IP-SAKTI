@@ -118,7 +118,24 @@ class IPStrategyAnalyzer:
                     a.get("action", str(a)) for a in actions
                 ]
                 
-        llm_output = IPStrategyLLMOutput(**llm_response_dict)
+        try:
+            llm_output = IPStrategyLLMOutput(**llm_response_dict)
+        except Exception as e:
+            print(f"[IP_STRATEGY] Validation Error: {e}")
+            fallback_dict = {
+                "overall_strategy": {
+                    "headline": "Strategy Analysis Incomplete",
+                    "summary": "The AI analysis could not be fully completed due to an unexpected response format from the language model. Please click Recalculate.",
+                    "primary_route": "TRADEMARK",
+                    "secondary_routes": []
+                },
+                "routes": [],
+                "priority_actions": [
+                    "Retry the strategy generation by clicking Recalculate.",
+                    "Check API limits or network stability if the issue persists."
+                ]
+            }
+            llm_output = IPStrategyLLMOutput(**fallback_dict)
         
         print(f"[IP_STRATEGY] Calculating priorities (Deterministic Overrides)")
         final_response = self._apply_deterministic_overrides(product, analysis, llm_output)

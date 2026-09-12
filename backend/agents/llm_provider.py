@@ -14,26 +14,35 @@ class LLMProvider:
         
     async def generate_structured(self, prompt: str) -> dict:
         """Generate structured JSON output from the LLM."""
-        try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "user", "content": prompt}
-                ],
-                response_format={"type": "json_object"}
-            )
-            content = response.choices[0].message.content.strip()
-            
-            # Clean up markdown if any
-            if content.startswith("```json"):
-                content = content[7:-3].strip()
-            elif content.startswith("```"):
-                content = content[3:-3].strip()
+        # Use a highly reliable model for JSON generation
+        model_to_use = "openai/gpt-4o-mini"
+        
+        for attempt in range(3):
+            try:
+                response = self.client.chat.completions.create(
+                    model=model_to_use,
+                    messages=[
+                        {"role": "user", "content": prompt}
+                    ],
+                    response_format={"type": "json_object"},
+                    max_tokens=4096
+                )
+                content = response.choices[0].message.content.strip()
                 
-            return json.loads(content)
-        except Exception as e:
-            print(f"[LLMProvider] Error during structured generation: {e}")
-            return {}
+                # Clean up markdown if any
+                if content.startswith("```json"):
+                    content = content[7:-3].strip()
+                elif content.startswith("```"):
+                    content = content[3:-3].strip()
+                    
+                result = json.loads(content)
+                if result:  # Ensure it's not an empty dict
+                    return result
+                    
+            except Exception as e:
+                print(f"[LLMProvider] Error during structured generation attempt {attempt + 1}: {e}")
+                
+        return {}
 
     async def generate_text(self, prompt: str) -> str:
         """Generate raw text output from the LLM."""
@@ -42,7 +51,8 @@ class LLMProvider:
                 model=self.model,
                 messages=[
                     {"role": "user", "content": prompt}
-                ]
+                ],
+                max_tokens=4096
             )
             return response.choices[0].message.content.strip()
         except Exception as e:

@@ -23,8 +23,10 @@ import {
   FileText,
   HelpCircle,
   Leaf,
+  ShieldCheck,
+  Compass,
   Mic,
-  MicOff
+  Square
 } from 'lucide-react';
 
 interface Citation {
@@ -244,388 +246,349 @@ export function RegulatoryIntelligence({ productId, productName, classification,
   };
 
   return (
-    <div className={`rounded-2xl border border-[#dacdb7] bg-[#fbf7ee] shadow-xs overflow-hidden flex flex-col min-h-0 ${className || 'h-full min-h-[580px]'}`}>
-      {/* ChatGPT / Gemini Style Top Header */}
-      <div className="bg-gradient-to-r from-[#12442d] via-[#1b5e3a] to-[#246b43] p-4 text-white flex items-center justify-between border-b border-[#0f3b27] shrink-0">
-        <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 rounded-xl bg-white/10 backdrop-blur-xs flex items-center justify-center border border-white/20 text-[#f5ebd7] shadow-xs shrink-0">
-            <Sparkles className="w-4 h-4 text-[#f6d89b]" />
+    <div className={`glass-panel border-0 flex flex-col min-h-0 ${className || 'h-full min-h-[580px]'}`}>
+      {/* Botanical Hero / Assistant Header */}
+      <div className="botanical-gradient-hero p-4 text-white flex items-center justify-between border-b border-[#163C27]/20 shrink-0">
+        <div className="flex items-center space-x-3.5 relative z-10">
+          <div className="w-9 h-9 rounded-2xl bg-white/12 backdrop-blur-md flex items-center justify-center border border-white/20 text-[#10B981] shadow-xs shrink-0">
+            <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-2.5">
               <h2 className="text-sm sm:text-base font-bold tracking-tight text-white flex items-center gap-1.5 font-serif-heading">
                 Regulatory & IP Assistant
               </h2>
-              <span className="text-[10px] font-bold bg-[#ffffff]/15 text-[#e5f4eb] px-1.5 py-0.2 rounded-full border border-white/10">
-                Agentic RAG
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold bg-white/12 text-[#E8EFE9] px-2.5 py-0.5 rounded-full border border-white/15 backdrop-blur-md">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
+                AI Agentic RAG Active
               </span>
             </div>
-            <p className="text-[11px] text-[#cce5d6] truncate max-w-[220px] sm:max-w-xs">
-              {productName ? `Context: ${productName}` : 'Trained on AYUSH Rules & TKDL Corpus'}
+            <p className="text-[11px] text-[#E8EFE9]/80 truncate max-w-[240px] sm:max-w-xs mt-0.5">
+              {productName ? `Formulation Context: ${productName}` : 'Grounding in AYUSH Statutes & TKDL Corpus'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-2 relative z-10">
           {messages.length > 0 && (
             <button
               onClick={handleResetChat}
               title="Reset Conversation"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer border border-white/15"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer border border-white/15 backdrop-blur-md"
             >
               <RotateCcw className="w-3 h-3" />
-              <span className="hidden sm:inline text-[11px]">New</span>
+              <span className="hidden sm:inline text-[11px]">New Session</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Main Conversation Canvas with isolated scrolling */}
-      <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4 bg-[#f7f2e6] overscroll-contain min-h-0">
-        <div className="max-w-3xl mx-auto w-full space-y-4">
-        {/* Welcome greeting if no messages yet */}
-        {messages.length === 0 && (
-          <motion.div 
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="py-10 text-center space-y-6"
-          >
-            <div className="w-16 h-16 rounded-2xl bg-[#e5efe8] border border-[#c4e0ce] mx-auto flex items-center justify-center text-[#1b5e3a] shadow-xs">
-              <Scale className="w-8 h-8" />
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-xl sm:text-2xl font-bold text-[#18261b] tracking-tight font-serif-heading">
-                Ask about {productName || 'this Ayurvedic Product'}
-              </h3>
-              <p className="text-xs sm:text-sm text-[#5a6b5d] max-w-lg mx-auto leading-relaxed">
-                Query our agentic legal RAG assistant to verify Section 3(p) TKDL exclusions, Rule 158B documentation mandates, and National Biodiversity Authority compliance.
-              </p>
-            </div>
-
-            {/* Quick suggested chips */}
-            <div className="text-left space-y-3 pt-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#697a6c] px-1 block text-center">
-                Suggested Regulatory Inquiries
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {SAMPLE_PROMPTS.map((prompt, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleSend(prompt.query)}
-                    className="p-3.5 rounded-xl border border-[#dacdb7] bg-[#fcfaf6] hover:bg-[#f3ece0] hover:border-[#b8a78e] transition-all text-left group shadow-xs cursor-pointer"
-                  >
-                    <div className="flex items-center space-x-2 mb-1">
-                      <span className="text-base">{prompt.icon}</span>
-                      <span className="text-xs font-bold text-[#1b5e3a] group-hover:text-[#12442d]">
-                        {prompt.label}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#526356] line-clamp-2 leading-relaxed">
-                      {prompt.query}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-        )}
-
-        {/* Message Thread */}
-        <AnimatePresence initial={false}>
-          {messages.map((msg) => (
-            <motion.div
-              key={msg.id}
-              initial={{ opacity: 0, y: 10 }}
+      {/* Main Message Canvas */}
+      <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-5 overscroll-contain min-h-0 relative">
+        <div className="max-w-3xl mx-auto w-full space-y-5 pb-24">
+          {/* Welcome view when thread is empty */}
+          {messages.length === 0 && (
+            <motion.div 
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2 }}
-              className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'} space-y-2`}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="py-8 text-center space-y-6"
             >
-              {/* User Message Bubble */}
-              {msg.sender === 'user' ? (
-                <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-xs bg-[#1b5e3a] text-white p-4 shadow-sm border border-[#144a2e]">
-                  <p className="text-sm sm:text-base leading-relaxed whitespace-pre-wrap">{msg.text}</p>
-                  <div className="mt-1 text-right">
-                    <span className="text-[10px] text-[#c0decb]">{msg.timestamp}</span>
-                  </div>
-                </div>
-              ) : (
-                /* Assistant Message Bubble (Gemini/ChatGPT Style) */
-                <div className="w-full max-w-[95%] sm:max-w-[90%] rounded-2xl rounded-tl-xs bg-[#fcfaf6] border border-[#dacdb7] p-5 sm:p-6 shadow-xs space-y-4">
-                  {/* Top Bar: Bot badge, Confidence, Timestamp */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee7da] pb-3">
-                    <div className="flex items-center space-x-2">
-                      <div className="w-6 h-6 rounded-md bg-[#1b5e3a] text-[#f7f3e8] flex items-center justify-center">
-                        <Leaf className="w-3.5 h-3.5" />
-                      </div>
-                      <span className="text-xs font-bold text-[#144e34]">IP-SAKTI Regulatory Intelligence</span>
-                    </div>
+              <div className="w-16 h-16 rounded-3xl bg-[#E8EFE9] border border-[#163C27]/12 mx-auto flex items-center justify-center text-[#163C27] shadow-sm">
+                <Scale className="w-8 h-8 text-[#163C27]" />
+              </div>
 
-                    {msg.data && (
-                      <div className="flex items-center space-x-2">
-                        <span className="text-xs text-[#6e7e72] font-medium hidden sm:inline">Confidence:</span>
-                        <span className={`px-2 py-0.5 text-xs font-bold rounded-full border ${
-                          msg.data.confidence === 'HIGH' 
-                            ? 'bg-[#e7f6ec] text-[#136639] border-[#b9e5c7]' 
-                            : msg.data.confidence === 'MEDIUM' 
-                            ? 'bg-[#fef7ea] text-[#9c6a15] border-[#fae2b6]' 
-                            : 'bg-[#fef0f0] text-[#a82929] border-[#fac7c7]'
-                        }`}>
-                          {msg.data.confidence} CONFIDENCE
+              <div className="space-y-2">
+                <h3 className="text-xl sm:text-2xl font-bold text-[#14281D] tracking-tight font-serif-heading">
+                  Regulatory Intelligence for {productName || 'Formulation'}
+                </h3>
+                <p className="text-xs sm:text-sm text-[#526456] max-w-lg mx-auto leading-relaxed">
+                  Screen Section 3(p) TKDL exclusions, generate Rule 158B licensing roadmaps, and audit biological resource sourcing under NBA guidelines.
+                </p>
+              </div>
+
+              {/* Suggested Query Tags */}
+              <div className="text-left space-y-3 pt-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#637365] px-1 block text-center">
+                  Recommended Agent Audits
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {SAMPLE_PROMPTS.map((prompt, idx) => (
+                    <motion.button
+                      key={idx}
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => handleSend(prompt.query)}
+                      className="p-4 rounded-2xl border border-[#163C27]/08 bg-white/90 hover:bg-white hover:border-[#163C27]/20 transition-all text-left shadow-xs cursor-pointer group"
+                    >
+                      <div className="flex items-center space-x-2 mb-1.5">
+                        <span className="text-base">{prompt.icon}</span>
+                        <span className="text-xs font-bold text-[#163C27] group-hover:text-[#10B981] transition-colors">
+                          {prompt.label}
                         </span>
                       </div>
-                    )}
-                  </div>
+                      <p className="text-xs text-[#526456] line-clamp-2 leading-relaxed">
+                        {prompt.query}
+                      </p>
+                    </motion.button>
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          )}
 
-                  {/* Main Answer Markdown Content */}
-                  <div className="prose prose-sm max-w-none text-[#1e2e22] leading-relaxed">
-                    <ReactMarkdown
-                      components={{
-                        h1: ({node, ...props}) => <h3 className="text-lg font-bold text-[#144e34] mt-3 mb-2" {...props} />,
-                        h2: ({node, ...props}) => <h4 className="text-base font-bold text-[#144e34] mt-3 mb-1.5" {...props} />,
-                        h3: ({node, ...props}) => <h5 className="text-sm font-bold text-[#1b5e3a] mt-2 mb-1" {...props} />,
-                        p: ({node, ...props}) => <p className="mb-2.5 leading-relaxed text-sm sm:text-base text-[#243628]" {...props} />,
-                        ul: ({node, ...props}) => <ul className="list-disc pl-5 space-y-1 my-2 text-sm text-[#2b3c2f]" {...props} />,
-                        ol: ({node, ...props}) => <ol className="list-decimal pl-5 space-y-1 my-2 text-sm text-[#2b3c2f]" {...props} />,
-                        li: ({node, ...props}) => <li className="leading-relaxed" {...props} />,
-                        strong: ({node, ...props}) => <strong className="font-semibold text-[#12442d]" {...props} />,
-                        blockquote: ({node, ...props}) => (
-                          <blockquote className="border-l-3 border-[#2d7a4f] bg-[#f8f5ee] pl-3 py-1.5 my-2 italic text-xs sm:text-sm text-[#46574a] rounded-r" {...props} />
-                        ),
-                      }}
-                    >
-                      {msg.text}
-                    </ReactMarkdown>
-                  </div>
-
-                  {/* Evidence & Reasoning Note */}
-                  {msg.data?.evidence_reason && (
-                    <div className="rounded-xl bg-[#f7f4ed] border border-[#e5dccf] p-3 text-xs text-[#4b5c4f] flex items-start space-x-2.5">
-                      <Info className="w-4 h-4 text-[#1b5e3a] shrink-0 mt-0.5" />
-                      <div className="leading-relaxed">
-                        <span className="font-semibold text-[#1a291e]">Evidence Evaluation: </span>
-                        {msg.data.evidence_reason}
-                      </div>
+          {/* Messages Stream */}
+          <AnimatePresence initial={false}>
+            {messages.map((msg) => (
+              <motion.div
+                key={msg.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'} space-y-2`}
+              >
+                {/* User Message Bubble */}
+                {msg.sender === 'user' ? (
+                  <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-xs bg-[#163C27] text-white p-4 shadow-sm border border-[#163C27]">
+                    <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap font-sans">{msg.text}</p>
+                    <div className="mt-1 text-right">
+                      <span className="text-[10px] text-[#E8EFE9]/70">{msg.timestamp}</span>
                     </div>
-                  )}
-
-                  {/* Human Verification Notice */}
-                  {msg.data?.verification_needed && msg.data.verification_needed.length > 0 && (
-                    <div className="rounded-xl bg-[#fff8eb] border border-[#f5deaa] p-3.5 text-xs text-[#8c590b] space-y-1.5">
-                      <div className="flex items-center font-semibold text-[#7c4f08] space-x-1.5">
-                        <ShieldAlert className="w-4 h-4" />
-                        <span>Recommended Legal & Technical Verification:</span>
-                      </div>
-                      <ul className="list-disc pl-5 space-y-1 text-[#8c590b]">
-                        {msg.data.verification_needed.map((item, idx) => (
-                          <li key={idx}>{item}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {/* Expandable Citations Drawer */}
-                  {msg.data?.citations && msg.data.citations.length > 0 && (
-                    <div className="border-t border-[#eee7da] pt-3">
-                      <button
-                        onClick={() => toggleCitations(msg.id)}
-                        className="flex items-center justify-between w-full text-xs font-semibold text-[#1b5e3a] hover:text-[#12442d] py-1 transition cursor-pointer"
-                      >
-                        <div className="flex items-center space-x-1.5">
-                          <BookOpen className="w-4 h-4 text-[#1b5e3a]" />
-                          <span>Grounding Legal Citations ({msg.data.citations.length})</span>
+                  </div>
+                ) : (
+                  /* Assistant Response Card */
+                  <div className="w-full max-w-[98%] sm:max-w-[95%] rounded-2xl bg-white/95 backdrop-blur-md border border-[#163C27]/10 p-5 sm:p-6 shadow-md space-y-4">
+                    {/* Header Strip */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#163C27]/08 pb-3.5">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-6 h-6 rounded-lg bg-[#163C27] text-white flex items-center justify-center shadow-xs">
+                          <Leaf className="w-3.5 h-3.5 text-[#10B981]" />
                         </div>
-                        {expandedCitations[msg.id] ? (
-                          <ChevronUp className="w-4 h-4 text-[#667768]" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 text-[#667768]" />
-                        )}
-                      </button>
+                        <span className="text-xs font-bold text-[#14281D]">IP-SAKTI Intelligence</span>
+                      </div>
 
-                      {expandedCitations[msg.id] && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3"
-                        >
-                          {msg.data.citations.map((c, cIdx) => (
-                            <div key={cIdx} className="rounded-xl bg-[#faf7f0] border border-[#ded5c5] p-3 text-xs space-y-1.5 shadow-2xs">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-[#144e34] bg-[#e7f3ec] px-1.5 py-0.5 rounded text-[11px]">
-                                  [{c.citation_id}]
-                                </span>
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 ${
-                                  c.status === 'SUPPORTED' ? 'bg-[#e5f6eb] text-[#136639]' :
-                                  c.status === 'UNSUPPORTED' ? 'bg-[#fef0f0] text-[#a82929]' : 'bg-[#fef7ea] text-[#9c6a15]'
-                                }`}>
-                                  {c.status === 'SUPPORTED' && <CheckCircle2 className="w-3 h-3" />}
-                                  {c.status}
-                                </span>
-                              </div>
-                              <h5 className="font-semibold text-[#1c291e]">{c.title}</h5>
-                              <p className="text-[11px] text-[#637365]">
-                                {c.authority} {c.section ? `• ${c.section}` : ''} {c.page ? `• p. ${c.page}` : ''}
-                              </p>
-                              {c.supported_text && (
-                                <p className="italic text-[#4a5a4d] border-l-2 border-[#b8ab97] pl-2 mt-1 text-[11px] bg-white/50 p-1 rounded-r">
-                                  "{c.supported_text}"
-                                </p>
-                              )}
-                            </div>
-                          ))}
-                        </motion.div>
+                      {msg.data && (
+                        <div className="flex items-center space-x-2">
+                          <span className="text-[11px] text-[#637365] font-semibold hidden sm:inline">Confidence:</span>
+                          <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border ${
+                            msg.data.confidence === 'HIGH' 
+                              ? 'bg-[#E8EFE9] text-[#163C27] border-[#10B981]/30' 
+                              : msg.data.confidence === 'MEDIUM' 
+                              ? 'bg-[#FEFAF0] text-[#C98A2C] border-[#F2DEB1]' 
+                              : 'bg-[#FDF2F0] text-[#E05D44] border-[#E05D44]/25'
+                          }`}>
+                            {msg.data.confidence} CONFIDENCE
+                          </span>
+                        </div>
                       )}
                     </div>
-                  )}
 
-                  {/* Message Bottom Action Bar: Copy, Feedback, Disclaimer */}
-                  <div className="flex flex-wrap items-center justify-between pt-2 border-t border-[#f0e9dc] text-xs text-[#708073]">
-                    <div className="flex items-center space-x-3">
-                      <button
-                        onClick={() => handleCopy(msg.id, msg.text)}
-                        className="inline-flex items-center gap-1 hover:text-[#1b5e3a] transition cursor-pointer text-[11px] font-medium"
+                    {/* Markdown Body */}
+                    <div className="prose prose-sm max-w-none text-[#14281D] leading-relaxed">
+                      <ReactMarkdown
+                        components={{
+                          h1: ({node, ...props}) => <h3 className="text-base font-bold text-[#163C27] mt-3 mb-2 font-serif-heading" {...props} />,
+                          h2: ({node, ...props}) => <h4 className="text-sm font-bold text-[#163C27] mt-3 mb-1.5 font-serif-heading" {...props} />,
+                          h3: ({node, ...props}) => <h5 className="text-xs font-bold text-[#2D6A4F] mt-2 mb-1" {...props} />,
+                          p: ({node, ...props}) => <p className="mb-2.5 leading-relaxed text-xs sm:text-sm text-[#14281D]" {...props} />,
+                          ul: ({node, ...props}) => <ul className="list-disc pl-5 space-y-1 my-2 text-xs sm:text-sm text-[#27382C]" {...props} />,
+                          ol: ({node, ...props}) => <ol className="list-decimal pl-5 space-y-1 my-2 text-xs sm:text-sm text-[#27382C]" {...props} />,
+                          li: ({node, ...props}) => <li className="leading-relaxed" {...props} />,
+                          strong: ({node, ...props}) => <strong className="font-semibold text-[#163C27]" {...props} />,
+                          blockquote: ({node, ...props}) => (
+                            <blockquote className="border-l-3 border-[#10B981] bg-[#E8EFE9]/40 pl-3 py-1.5 my-2 italic text-xs text-[#27382C] rounded-r-lg" {...props} />
+                          ),
+                        }}
                       >
-                        {copiedId === msg.id ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-[#1b5e3a]" />
-                            <span className="text-[#1b5e3a]">Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>Copy</span>
-                          </>
+                        {msg.text}
+                      </ReactMarkdown>
+                    </div>
+
+                    {/* Evidence & Reasoning Note */}
+                    {msg.data?.evidence_reason && (
+                      <div className="rounded-xl bg-[#E8EFE9]/50 border border-[#163C27]/10 p-3.5 text-xs text-[#27382C] flex items-start space-x-2.5">
+                        <Info className="w-4 h-4 text-[#163C27] shrink-0 mt-0.5" />
+                        <div className="leading-relaxed">
+                          <span className="font-bold text-[#163C27]">Evidence Evaluation: </span>
+                          {msg.data.evidence_reason}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Human Verification Notice */}
+                    {msg.data?.verification_needed && msg.data.verification_needed.length > 0 && (
+                      <div className="rounded-xl bg-[#FDF2F0] border border-[#E05D44]/20 p-3.5 text-xs text-[#E05D44] space-y-1.5">
+                        <div className="flex items-center font-bold space-x-1.5">
+                          <ShieldAlert className="w-4 h-4 text-[#E05D44]" />
+                          <span>Recommended Legal & Technical Verification:</span>
+                        </div>
+                        <ul className="list-disc pl-5 space-y-1 text-[#C04832]">
+                          {msg.data.verification_needed.map((item, idx) => (
+                            <li key={idx}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Expandable Citations Drawer */}
+                    {msg.data?.citations && msg.data.citations.length > 0 && (
+                      <div className="border-t border-[#163C27]/08 pt-3">
+                        <button
+                          onClick={() => toggleCitations(msg.id)}
+                          className="flex items-center justify-between w-full text-xs font-semibold text-[#163C27] hover:text-[#10B981] py-1 transition cursor-pointer"
+                        >
+                          <div className="flex items-center space-x-1.5">
+                            <BookOpen className="w-4 h-4 text-[#163C27]" />
+                            <span>Grounding Legal Citations ({msg.data.citations.length})</span>
+                          </div>
+                          {expandedCitations[msg.id] ? (
+                            <ChevronUp className="w-4 h-4 text-[#637365]" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-[#637365]" />
+                          )}
+                        </button>
+
+                        {expandedCitations[msg.id] && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3"
+                          >
+                            {msg.data.citations.map((c, cIdx) => (
+                              <div key={cIdx} className="rounded-xl bg-[#F7F4EC] border border-[#163C27]/10 p-3 text-xs space-y-1.5 shadow-2xs">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-[#163C27] bg-[#E8EFE9] px-2 py-0.5 rounded-full text-[10px]">
+                                    [{c.citation_id}]
+                                  </span>
+                                  <span className="text-[10px] font-mono text-[#637365]">
+                                    {c.doc_id}
+                                  </span>
+                                </div>
+                                <h6 className="font-bold text-[#14281D] leading-snug">{c.title}</h6>
+                                <p className="text-[11px] text-[#526456] line-clamp-3 bg-white/60 p-2 rounded-lg border border-[#163C27]/05 italic">
+                                  "{c.supported_text}"
+                                </p>
+                                <div className="text-[10px] font-semibold text-[#163C27]">
+                                  Authority: {c.authority} {c.section ? `• Section ${c.section}` : ''}
+                                </div>
+                              </div>
+                            ))}
+                          </motion.div>
                         )}
-                      </button>
+                      </div>
+                    )}
 
-                      <div className="h-3 w-[1px] bg-[#dcd2c2]" />
+                    {/* Footer Bar: Copy & Feedback */}
+                    <div className="flex items-center justify-between pt-2 border-t border-[#163C27]/05 text-xs text-[#637365]">
+                      <span className="text-[10px] font-mono text-[#637365]">
+                        {msg.timestamp}
+                      </span>
 
-                      <div className="flex items-center space-x-1">
+                      <div className="flex items-center space-x-2">
+                        <button
+                          onClick={() => handleCopy(msg.id, msg.text)}
+                          className="p-1 rounded-md hover:bg-[#E8EFE9] text-[#637365] hover:text-[#163C27] transition cursor-pointer"
+                          title="Copy response"
+                        >
+                          {copiedId === msg.id ? <Check className="w-3.5 h-3.5 text-[#10B981]" /> : <Copy className="w-3.5 h-3.5" />}
+                        </button>
                         <button
                           onClick={() => handleFeedback(msg.id, 'up')}
-                          className={`p-1 rounded hover:bg-[#efe8da] transition cursor-pointer ${
-                            feedback[msg.id] === 'up' ? 'text-[#1b5e3a]' : ''
-                          }`}
-                          title="Helpful response"
+                          className={`p-1 rounded-md hover:bg-[#E8EFE9] transition cursor-pointer ${feedback[msg.id] === 'up' ? 'text-[#10B981]' : 'text-[#637365]'}`}
                         >
                           <ThumbsUp className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleFeedback(msg.id, 'down')}
-                          className={`p-1 rounded hover:bg-[#efe8da] transition cursor-pointer ${
-                            feedback[msg.id] === 'down' ? 'text-[#a82929]' : ''
-                          }`}
-                          title="Needs improvement"
+                          className={`p-1 rounded-md hover:bg-[#FDF2F0] transition cursor-pointer ${feedback[msg.id] === 'down' ? 'text-[#E05D44]' : 'text-[#637365]'}`}
                         >
                           <ThumbsDown className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-
-                    <span className="text-[10px] text-[#869689]">{msg.timestamp}</span>
                   </div>
-                </div>
-              )}
+                )}
+              </motion.div>
+            ))}
+          </AnimatePresence>
+
+          {/* Typing Indicator */}
+          {loading && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="flex items-center space-x-3 p-4 rounded-2xl bg-white/90 border border-[#163C27]/10 w-max"
+            >
+              <div className="w-6 h-6 rounded-lg bg-[#163C27] flex items-center justify-center">
+                <Sparkles className="w-3.5 h-3.5 text-[#10B981] animate-spin" />
+              </div>
+              <div className="flex items-center space-x-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#10B981] animate-bounce" style={{ animationDelay: '0ms' }} />
+                <span className="w-2 h-2 rounded-full bg-[#10B981] animate-bounce" style={{ animationDelay: '150ms' }} />
+                <span className="w-2 h-2 rounded-full bg-[#10B981] animate-bounce" style={{ animationDelay: '300ms' }} />
+              </div>
+              <span className="text-xs font-semibold text-[#163C27]">Analyzing Statutes & TKDL Corpus...</span>
             </motion.div>
-          ))}
-        </AnimatePresence>
+          )}
 
-        {/* Loading / Thinking State */}
-        {loading && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-start space-x-3"
-          >
-            <div className="w-8 h-8 rounded-lg bg-[#1b5e3a] text-white flex items-center justify-center shrink-0 shadow-xs">
-              <Leaf className="w-4 h-4" />
-            </div>
-            <div className="rounded-2xl rounded-tl-xs bg-[#ffffff] border border-[#ded5c5] p-4 shadow-xs space-y-2">
-              <div className="flex items-center space-x-2">
-                <div className="w-2 h-2 rounded-full bg-[#1b5e3a] animate-ping" />
-                <span className="text-xs font-semibold text-[#144e34]">
-                  Analyzing query against Pinecone AYUSH legal corpus & TKDL exclusions...
-                </span>
-              </div>
-              <div className="flex space-x-1.5 pt-1">
-                <div className="w-2 h-2 rounded-full bg-[#2d7a4f] animate-bounce [animation-delay:-0.3s]"></div>
-                <div className="w-2 h-2 rounded-full bg-[#2d7a4f] animate-bounce [animation-delay:-0.15s]"></div>
-                <div className="w-2 h-2 rounded-full bg-[#2d7a4f] animate-bounce"></div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-
-        <div ref={messagesEndRef} />
+          <div ref={messagesEndRef} />
         </div>
       </div>
 
-      {/* Suggested chips row if conversation is underway */}
-      {messages.length > 0 && !loading && (
-        <div className="px-4 sm:px-6 py-2 bg-[#ede5d4] border-t border-[#dacdb7] flex items-center space-x-2 overflow-x-auto text-xs no-scrollbar">
-          <span className="text-[11px] font-semibold text-[#5e6e61] shrink-0">Quick Ask:</span>
-          {SAMPLE_PROMPTS.map((p, idx) => (
-            <button
-              key={idx}
-              onClick={() => handleSend(p.query)}
-              className="shrink-0 px-2.5 py-1 rounded-full bg-[#fcfaf6] border border-[#dacdb7] hover:border-[#1b5e3a] text-[#1b5e3a] hover:bg-[#eaf3ed] transition text-[11px] font-medium cursor-pointer"
-            >
-              {p.icon} {p.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Floating Chat Input Dock (24px floating base) */}
+      <div className="p-4 bg-transparent shrink-0 relative z-20">
+        <div className="max-w-3xl mx-auto space-y-2">
+          {/* Quick Action Tag Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {SAMPLE_PROMPTS.map((item, idx) => (
+              <motion.button
+                key={idx}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => handleSend(item.query)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 backdrop-blur-md border border-[#163C27]/10 hover:border-[#163C27]/25 hover:bg-white text-[11px] font-semibold text-[#163C27] shadow-2xs whitespace-nowrap cursor-pointer transition-all"
+              >
+                <span>{item.icon}</span>
+                <span>{item.label}</span>
+              </motion.button>
+            ))}
+          </div>
 
-      {/* ChatGPT / Gemini Floating Bottom Input Area */}
-      <div className="p-4 sm:p-5 bg-[#f6efe1] border-t border-[#dacdb7]">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="relative max-w-4xl mx-auto"
-        >
-          <div className="relative rounded-2xl border-2 border-[#d0c2ad] bg-[#faf6ec] focus-within:border-[#1b5e3a] focus-within:bg-[#ffffff] transition shadow-xs">
+          {/* Frosted Glass Input Container */}
+          <div className="relative rounded-2xl bg-white/85 backdrop-blur-md border border-[#163C27]/12 shadow-lg focus-within:border-[#163C27] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all">
             <textarea
               ref={textareaRef}
-              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              disabled={loading}
-              placeholder="Ask a regulatory or IP question (e.g. Can this formulation be patented under Section 3(p)?)..."
-              className="w-full px-4 py-3.5 pr-24 text-sm text-[#1b2a1f] placeholder-[#809082] bg-transparent outline-none resize-none min-h-[50px] max-h-[140px]"
+              placeholder={`Ask about ${productName || 'formulation'} regulatory compliance, Section 3(p), or TKDL...`}
+              rows={1}
+              className="w-full py-3.5 pl-4 pr-24 text-xs sm:text-sm bg-transparent text-[#14281D] placeholder-[#637365] outline-none resize-none min-h-[46px] max-h-[140px]"
             />
 
-            <div className="absolute right-2.5 bottom-2.5 flex items-center space-x-2">
+            <div className="absolute right-2 bottom-2 flex items-center gap-1">
               <button
-                type="button"
                 onClick={handleMicClick}
-                className={`w-9 h-9 rounded-xl flex items-center justify-center transition shadow-xs cursor-pointer ${
+                className={`p-2 rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center ${
                   isRecording 
                     ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
-                    : 'bg-[#ede5d4] hover:bg-[#e0d5c0] text-[#1b5e3a]'
+                    : 'bg-transparent text-[#163C27] hover:bg-[#10B981]/10'
                 }`}
-                title={isRecording ? "Stop recording" : "Start voice input (Hindi)"}
+                title={isRecording ? "Stop Recording" : "Speak in Hindi"}
               >
-                {isRecording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
               </button>
+
               <button
-                type="submit"
-                disabled={loading || !input.trim()}
-                className="w-9 h-9 rounded-xl bg-[#1b5e3a] hover:bg-[#134e34] disabled:bg-[#d5cbbe] disabled:cursor-not-allowed text-white flex items-center justify-center transition shadow-xs cursor-pointer"
-                title="Send query"
+                onClick={() => handleSend()}
+                disabled={!input.trim() || loading || isRecording}
+                className="p-2 rounded-xl bg-[#163C27] hover:bg-[#10B981] disabled:opacity-40 disabled:hover:bg-[#163C27] text-white transition-all shadow-xs cursor-pointer"
               >
                 <Send className="w-4 h-4" />
               </button>
             </div>
           </div>
-
-          <div className="flex items-center justify-between mt-2 px-1 text-[11px] text-[#78887a]">
-            <span>Press <kbd className="px-1 py-0.5 bg-[#f0e9dc] rounded text-[10px] text-[#4d5c50] border border-[#dcd2c2]">Enter</kbd> to send, <kbd className="px-1 py-0.5 bg-[#f0e9dc] rounded text-[10px] text-[#4d5c50] border border-[#dcd2c2]">Shift + Enter</kbd> for new line</span>
-            <span className="hidden sm:inline italic">AI Informational Assessment • Not Legal Advice</span>
-          </div>
-        </form>
+        </div>
       </div>
     </div>
   );

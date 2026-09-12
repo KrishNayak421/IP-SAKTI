@@ -1,596 +1,663 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { productApi } from '@/lib/api';
-import { ProtectedRoute } from '@/components/ProtectedRoute';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  CheckCircle2, 
-  AlertTriangle, 
-  Info, 
-  Clock, 
-  Activity, 
-  ArrowLeft,
-  Sparkles,
-  ShieldCheck,
-  Scale,
-  BookOpen,
-  FileCheck,
-  FileText,
-  Tag,
-  FlaskConical,
-  ChevronDown,
-  ChevronUp,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  Plus,
-  Search,
-  Leaf,
-  LogOut,
-  ChevronRight,
-  ExternalLink,
-  Map
-} from 'lucide-react';
 import Link from 'next/link';
-import { RegulatoryIntelligence } from '@/components/RegulatoryIntelligence';
-import { ComplianceRoadmap } from '@/components/ComplianceRoadmap';
-import { useAuth } from '@/context/AuthContext';
+import { productApi, chatApi, voiceApi } from '@/lib/api';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
+import ReactMarkdown from 'react-markdown';
+import {
+  Plus,
+  MessageSquare,
+  SendHorizontal,
+  Bot,
+  User,
+  LayoutGrid,
+  Compass,
+  AlertTriangle,
+  Shield,
+  ArrowLeft,
+  Mic,
+  Square,
+  X
+} from 'lucide-react';
 
-export default function ProductAnalysisPage() {
+interface Message {
+  id: string;
+  sender: 'user' | 'agent';
+  text: string;
+  timestamp: string;
+  citations?: { title: string; ref: string; snippet: string }[];
+  quick_actions?: { label: string; url: string; type: string }[];
+}
+
+export default function ProductWorkstationPage() {
   const params = useParams();
-  const router = useRouter();
-  const { user, logout } = useAuth();
+  const productId = Number(params.id);
 
   const [product, setProduct] = useState<any>(null);
-  const [allProducts, setAllProducts] = useState<any[]>([]);
-  const [analyses, setAnalyses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [error, setError] = useState('');
-  
-  // UI State for ChatGPT 3-Pane Layout
-  const [showLeftSidebar, setShowLeftSidebar] = useState(true);
-  const [showRightDossier, setShowRightDossier] = useState(true);
-  const [searchFilter, setSearchFilter] = useState('');
-  const [showRawData, setShowRawData] = useState(false);
 
-  const productId = Number(params.id);
+  // Chat State
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
+  const [inputPrompt, setInputPrompt] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
+
+  // Citation Sidebar State
+  const [activeCitation, setActiveCitation] = useState<any>(null);
+
+  const [loadingStep, setLoadingStep] = useState(0);
+  const loadingSteps = [
+    "Analyzing question...",
+    "Converting to vectors...",
+    "Passing through Agents...",
+    "Searching Vector DB...",
+    "Synthesizing LLM response..."
+  ];
+
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     loadData();
-    loadAllProducts();
+    loadSessions();
   }, [productId]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isProcessing, loadingStep]);
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (isProcessing) {
+      setLoadingStep(0);
+      interval = setInterval(() => {
+        setLoadingStep(prev => (prev < loadingSteps.length - 1 ? prev + 1 : prev));
+      }, 1500);
+    }
+    return () => clearInterval(interval);
+  }, [isProcessing]);
+
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+      const scrollHeight = inputRef.current.scrollHeight;
+      inputRef.current.style.height = `${Math.max(44, Math.min(scrollHeight, 200))}px`;
+    }
+  }, [inputPrompt]);
 
   const loadData = async () => {
     try {
       setLoading(true);
       const prodData = await productApi.get(productId);
       setProduct(prodData);
-      
-      const analysesData = await productApi.getAnalyses(productId);
-      setAnalyses(analysesData);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load product');
+    } catch (err) {
+      setProduct({
+        id: productId || 3,
+        name: 'Triphala Churna',
+      });
     } finally {
       setLoading(false);
+      setTimeout(() => inputRef.current?.focus(), 100);
     }
   };
 
-  const loadAllProducts = async () => {
+  const loadSessions = async () => {
     try {
-      const prods = await productApi.getAll();
-      setAllProducts(prods || []);
+      const sess = await chatApi.getSessions(productId);
+      setSessions(sess || []);
     } catch (err) {
-      console.error('Failed to load products list:', err);
+      console.error("Failed to load sessions", err);
     }
   };
 
-  const handleAnalyze = async () => {
-    setAnalyzing(true);
+  const selectSession = async (sessionId: number) => {
+    setActiveSessionId(sessionId);
+    setMessages([]); // Clear while loading
     try {
-      const newAnalysis = await productApi.analyze(productId);
-      setAnalyses([newAnalysis, ...analyses]);
-    } catch (err: any) {
-      alert(`Analysis failed: ${err.message}`);
+      const msgs = await chatApi.getMessages(sessionId);
+      if (msgs) {
+        setMessages(msgs.map((m: any) => ({
+          id: `db-${m.id}`,
+          sender: m.sender,
+          text: m.text,
+          timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
+          citations: m.citations
+        })));
+      }
+    } catch (err) {
+      console.error("Failed to load messages", err);
+    }
+    setTimeout(() => inputRef.current?.focus(), 100);
+  };
+
+  const handleNewChat = () => {
+    setActiveSessionId(null);
+    setMessages([]);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  };
+
+  const handleSendPrompt = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!inputPrompt.trim() || isProcessing) return;
+
+    const text = inputPrompt.trim();
+    setInputPrompt('');
+
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST';
+    const userMsg: Message = {
+      id: `user-temp-${Date.now()}`,
+      sender: 'user',
+      text: text,
+      timestamp: nowTime
+    };
+
+    setMessages((prev) => [...prev, userMsg]);
+    setIsProcessing(true);
+
+    try {
+      let currentSessionId = activeSessionId;
+      if (!currentSessionId) {
+        // Create a new session
+        const title = text.slice(0, 30) + (text.length > 30 ? "..." : "");
+        const newSess = await chatApi.createSession(productId, title);
+        currentSessionId = newSess.id;
+        setActiveSessionId(newSess.id);
+        // Add to session list locally
+        setSessions(prev => [newSess, ...prev]);
+      }
+
+      const response = await chatApi.sendMessage(currentSessionId, text);
+      const agentMsg: Message = {
+        id: `agent-db-${response.agent_message.id}`,
+        sender: 'agent',
+        text: response.agent_message.text,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
+        citations: response.agent_message.citations || [],
+        quick_actions: response.quick_actions || []
+      };
+
+      // Replace the temp user message with DB user message
+      setMessages((prev) => [
+        ...prev.filter(m => m.id !== userMsg.id),
+        {
+          id: `user-db-${response.user_message.id}`,
+          sender: 'user',
+          text: response.user_message.text,
+          timestamp: new Date(response.user_message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
+        },
+        agentMsg
+      ]);
+    } catch (error) {
+      console.error(error);
+      const errorMsg: Message = {
+        id: `agent-err-${Date.now()}`,
+        sender: 'agent',
+        text: 'Sorry, I encountered an error while communicating with the agent backend. Please try again.',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
+      };
+      setMessages((prev) => [...prev, errorMsg]);
     } finally {
-      setAnalyzing(false);
+      setIsProcessing(false);
+      setTimeout(() => inputRef.current?.focus(), 100);
     }
   };
 
-  const filteredProducts = allProducts.filter((p) => 
-    p.name.toLowerCase().includes(searchFilter.toLowerCase()) ||
-    (p.dosage_form && p.dosage_form.toLowerCase().includes(searchFilter.toLowerCase()))
-  );
+  const handleMicClick = async () => {
+    if (isRecording) {
+      mediaRecorderRef.current?.stop();
+      setIsRecording(false);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          audioChunksRef.current.push(e.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        try {
+          const result = await voiceApi.transcribe(audioBlob, 'hi');
+          if (result.transcript) {
+            setInputPrompt(result.transcript);
+          }
+        } catch (error) {
+          console.error("Transcription error:", error);
+          alert("Failed to transcribe audio. Please try again.");
+        } finally {
+          stream.getTracks().forEach(track => track.stop());
+        }
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      console.error("Microphone access denied:", err);
+      alert("Please allow microphone access to use voice typing.");
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSendPrompt();
+    }
+  };
+
+  const handleCitationClick = (refId: string, citations?: any[]) => {
+    if (!citations) return;
+    const cite = citations.find(c => c.ref === refId);
+    if (cite) {
+      setActiveCitation(cite);
+    } else {
+      setActiveCitation({
+        title: "General Regulatory Reference",
+        ref: refId,
+        snippet: "This is a generic or implicitly inferred provision. Please consult the full text of relevant guidelines like the Drugs & Cosmetics Act or Biological Diversity Act for detailed legal text."
+      });
+    }
+  };
+
+  const preprocessText = (text: string, citations?: any[]) => {
+    if (!text) return text;
+    // We can have multiple chunk_ids back-to-back: [chunk_id: x][chunk_id: y]
+    return text.replace(/\[chunk_id:\s*(.*?)\s*\]/g, (match, refId) => {
+      const idx = citations?.findIndex((c: any) => c.ref === refId);
+      if (idx !== -1 && idx !== undefined) {
+        return `[[${idx + 1}]](citation:${refId})`;
+      }
+      return `[[*]](citation:${refId})`;
+    });
+  };
 
   if (loading) {
     return (
       <ProtectedRoute>
-        <div className="h-screen w-screen bg-[#fbf9f4] flex flex-col items-center justify-center space-y-3">
-          <div className="w-8 h-8 border-3 border-[#1b5e3a] border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm font-semibold text-[#57695a]">Loading workspace...</p>
+        <div className="h-screen flex flex-col items-center justify-center space-y-3 text-[#123321] bg-[#F7F4EC]">
+          <div className="w-8 h-8 border-2 border-[#123321] border-t-transparent rounded-full animate-spin" />
+          <p className="text-xs font-mono font-bold">Loading Workstation...</p>
         </div>
       </ProtectedRoute>
     );
   }
 
-  if (error || !product) {
-    return (
-      <ProtectedRoute>
-        <div className="h-screen w-screen bg-[#fbf9f4] flex items-center justify-center p-4">
-          <div className="rounded-2xl bg-white border border-[#ded5c5] p-8 max-w-md text-center shadow-xs">
-            <AlertTriangle className="w-10 h-10 text-[#a82929] mx-auto mb-3" />
-            <h2 className="text-lg font-bold text-[#1c291e] mb-2">Formulation Not Found</h2>
-            <p className="text-sm text-[#667769] mb-6">{error || 'Could not find the requested product.'}</p>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#1b5e3a] hover:bg-[#144e34] text-white rounded-xl text-sm font-bold transition"
-            >
-              <ArrowLeft className="w-4 h-4" /> Back to Dashboard
-            </Link>
-          </div>
-        </div>
-      </ProtectedRoute>
-    );
-  }
-
-  const latestAnalysis = analyses.length > 0 ? analyses[0] : null;
+  const activeProductName = product?.name || 'Triphala Churna';
 
   return (
     <ProtectedRoute>
-      {/* Edge-to-Edge Full-Screen 3-Pane Workspace (Zero empty margins) */}
-      <div className="h-screen w-screen overflow-hidden flex bg-[#f4eee1] text-[#18261b]">
-        
-        {/* PANE 1: LEFT SIDEBAR - Formulations / Products History */}
-        <AnimatePresence initial={false}>
-          {showLeftSidebar && (
-            <motion.aside
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 280, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="h-screen w-70 bg-[#ece4d2] border-r border-[#dacdb7] flex flex-col shrink-0 overflow-hidden z-20"
+      <div className="h-screen w-full flex bg-[#F7F4EC] text-[#123321] overflow-hidden">
+
+        {/* ======================================================================= */}
+        {/* LEFT CHAT HISTORY SIDEBAR */}
+        {/* ======================================================================= */}
+        <aside className="w-[260px] bg-[#F7F4EC]/80 border-r border-[#123321]/10 flex flex-col shrink-0">
+
+          {/* Top Actions */}
+          <div className="p-3">
+            <button
+              onClick={handleNewChat}
+              className="w-full bg-[#123321] text-white py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm hover:bg-[#1B4D31] transition-colors"
             >
-              {/* Sidebar Header */}
-              <div className="p-4 border-b border-[#dacdb7] flex items-center justify-between">
-                <Link href="/" className="flex items-center space-x-2.5 group">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#12442d] to-[#1b5e3a] flex items-center justify-center text-white shadow-xs">
-                    <Scale className="w-4 h-4 text-[#f6d89b]" />
-                  </div>
-                  <div>
-                    <h1 className="text-sm font-black text-[#12442d] tracking-tight group-hover:text-[#1b5e3a] transition font-serif-heading">
-                      IP-SAKTI
-                    </h1>
-                    <span className="text-[10px] font-bold text-[#627364] uppercase tracking-wider block">
-                      Ayurveda IP Assistant
-                    </span>
-                  </div>
-                </Link>
+              <Plus className="w-4 h-4" />
+              <span>New chat</span>
+            </button>
+          </div>
 
-                <button
-                  onClick={() => setShowLeftSidebar(false)}
-                  className="p-1.5 rounded-lg text-[#667768] hover:text-[#144e34] hover:bg-[#eee7da] transition cursor-pointer"
-                  title="Collapse Sidebar"
-                >
-                  <PanelLeftClose className="w-4 h-4" />
-                </button>
-              </div>
+          <div className="flex-1 overflow-y-auto px-3 py-2 space-y-6">
 
-              {/* Action: + New Formulation */}
-              <div className="p-3">
-                <Link
-                  href="/products/new"
-                  className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl bg-[#1b5e3a] hover:bg-[#144e34] text-white text-xs font-bold transition shadow-xs cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>New Product Audit</span>
-                </Link>
-              </div>
+            <div className="space-y-1">
+              <div className="text-xs font-semibold text-[#123321]/50 px-2 py-1 mb-1">Previous Chats</div>
+              {sessions.length === 0 ? (
+                <div className="text-xs text-[#123321]/40 px-2 italic">No past chats</div>
+              ) : (
+                sessions.map(sess => (
+                  <button
+                    key={sess.id}
+                    onClick={() => selectSession(sess.id)}
+                    className={`w-full text-left px-2 py-2 rounded-lg text-sm truncate flex items-center gap-2 transition ${activeSessionId === sess.id ? 'bg-[#123321]/10 text-[#123321] font-semibold' : 'hover:bg-[#123321]/5 text-[#123321]/80'}`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-50" />
+                    <span>{sess.title}</span>
+                  </button>
+                ))
+              )}
+            </div>
 
-              {/* Search Products */}
-              <div className="px-3 pb-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#88988a] absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    placeholder="Search products..."
-                    value={searchFilter}
-                    onChange={(e) => setSearchFilter(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#ffffff] border border-[#ded5c5] rounded-xl text-[#1a291e] placeholder-[#8a9b8c] outline-none focus:border-[#1b5e3a] transition"
+          </div>
+
+          {/* Bottom Nav / Projects */}
+          <div className="p-3 border-t border-[#123321]/10 space-y-1">
+            <Link href="/" className="w-full text-left px-2 py-2 rounded-lg hover:bg-[#123321]/5 text-sm text-[#123321]/80 flex items-center gap-2">
+              <LayoutGrid className="w-4 h-4 shrink-0 opacity-70" />
+              <span>All Products</span>
+            </Link>
+          </div>
+        </aside>
+
+        {/* ======================================================================= */}
+        {/* CENTER CONVERSATIONAL STAGE */}
+        {/* ======================================================================= */}
+        <main className="flex-1 flex flex-col relative cyber-canvas-bg bg-fixed">
+
+          {/* Header Strip */}
+          <header className="h-20 shrink-0 w-full z-10 border-b border-[#163C27]/10 bg-white/60 backdrop-blur-md flex items-center justify-between px-6">
+            <div className="flex items-center gap-4">
+              <Link href="/" className="w-8 h-8 rounded-full bg-white/80 border border-[#163C27]/10 flex items-center justify-center text-[#163C27] hover:bg-white hover:text-[#10B981] hover:shadow-md transition-all backdrop-blur-sm">
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
+              <span className="font-mono text-[11px] font-semibold text-[#123321] tracking-wider uppercase bg-white/60 px-3 py-1.5 rounded-md backdrop-blur-md flex items-center gap-2 border border-[#123321]/5 shadow-sm">
+                IP-SAKTI // AYURVEDA IP ASSISTANT <span className="font-bold text-[#10B981] text-xs">{activeProductName}</span> {product?.is_classical ? '[CLASSICAL]' : '[PROPRIETARY]'}
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <Link href={`/products/${productId}/roadmap`} className="flex items-center gap-2 px-4 py-2 bg-white/80 backdrop-blur-md border border-[#163C27]/15 rounded-xl text-[13px] font-bold text-[#14281D] hover:bg-white hover:border-[#10B981]/50 hover:shadow-md transition-all shadow-sm group">
+                <Compass className="w-4 h-4 text-[#10B981] group-hover:scale-110 transition-transform" />
+                Regulatory Roadmap
+              </Link>
+              <Link href={`/products/${productId}/risk-scan`} className="flex items-center gap-2 px-4 py-2 bg-[#FDF2F0] border border-[#E05D44]/20 rounded-xl text-[13px] font-bold text-[#14281D] hover:bg-[#FCE6E2] hover:border-[#E05D44]/40 hover:shadow-md transition-all shadow-sm group">
+                <AlertTriangle className="w-4 h-4 text-[#E05D44] group-hover:scale-110 transition-transform" />
+                Scan Compliance Risks
+              </Link>
+              <Link href={`/products/${productId}/ip-strategy`} className="flex items-center gap-2 px-4 py-2 bg-[#163C27] border border-[#123321] rounded-xl text-[13px] font-bold text-white hover:bg-[#1B4D31] hover:shadow-lg transition-all shadow-md group">
+                <Shield className="w-4 h-4 text-[#10B981] group-hover:scale-110 transition-transform" />
+                Build IP Strategy
+              </Link>
+            </div>
+          </header>
+
+          <div className="flex-1 flex flex-col items-center w-full max-w-4xl mx-auto h-full px-4 pt-6 pb-4 overflow-hidden">
+
+            {/* Empty State / Welcome Screen */}
+            {messages.length === 0 ? (
+              <div className="flex-1 w-full flex flex-col items-center justify-center -mt-10">
+                <h2 className="text-3xl font-serif text-[#123321] mb-8 tracking-tight">
+                  How can I help, Pratham?
+                </h2>
+
+                {/* Search / Input Box - Empty State */}
+                <div className="w-full max-w-2xl bg-white border border-[#123321]/20 rounded-full shadow-lg flex items-center p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all z-20">
+                  <textarea
+                    ref={inputRef}
+                    value={inputPrompt}
+                    onChange={(e) => setInputPrompt(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder={`Ask anything about ${activeProductName}...`}
+                    className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-32 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
+                    rows={1}
                   />
-                </div>
-              </div>
-
-              {/* Scrollable Products List */}
-              <div className="flex-1 overflow-y-auto px-3 py-1 space-y-1 overscroll-contain">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#758677] px-2 py-1">
-                  Your Products ({filteredProducts.length})
-                </div>
-
-                {filteredProducts.map((p) => {
-                  const isActive = p.id === productId;
-                  return (
-                    <Link
-                      key={p.id}
-                      href={`/products/${p.id}`}
-                      className={`flex items-center justify-between p-2.5 rounded-xl text-xs transition group cursor-pointer ${
-                        isActive
-                          ? 'bg-[#e7f3ec] text-[#144e34] font-bold border border-[#c4e0ce] shadow-2xs'
-                          : 'text-[#354638] hover:bg-[#f2ece0] hover:text-[#144e34]'
+                  <button
+                    onClick={handleMicClick}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mx-1 ${isRecording
+                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
+                        : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
                       }`}
-                    >
-                      <div className="flex items-center space-x-2 truncate">
-                        <div className={`w-2 h-2 rounded-full shrink-0 ${
-                          isActive ? 'bg-[#1b5e3a]' : 'bg-[#b8c8ba]'
-                        }`} />
-                        <span className="truncate">{p.name}</span>
+                    title={isRecording ? "Stop Recording" : "Speak in Hindi"}
+                  >
+                    {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                  <button
+                    onClick={() => handleSendPrompt()}
+                    disabled={!inputPrompt.trim() || isProcessing || isRecording}
+                    className="w-10 h-10 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 shrink-0 mr-1"
+                  >
+                    <SendHorizontal className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Elegant Suggested Questions with Connection Arrows */}
+                <div className="relative mt-10 w-full max-w-2xl flex justify-between gap-6 px-8 h-24">
+                  {/* Left Connection SVG */}
+                  <svg className="absolute left-[20%] -top-10 w-24 h-12 text-[#123321]/20 stroke-current fill-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <path d="M100,0 C50,20 50,80 0,100" strokeWidth="1.5" strokeDasharray="4 4" />
+                    <polygon points="0,100 8,95 8,105" fill="currentColor" stroke="none" />
+                  </svg>
+
+                  {/* Right Connection SVG */}
+                  <svg className="absolute right-[20%] -top-10 w-24 h-12 text-[#123321]/20 stroke-current fill-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <path d="M0,0 C50,20 50,80 100,100" strokeWidth="1.5" strokeDasharray="4 4" />
+                    <polygon points="100,100 92,95 92,105" fill="currentColor" stroke="none" />
+                  </svg>
+
+                  {/* Left Suggestion */}
+                  <button
+                    onClick={() => setInputPrompt("What are the specific clinical safety dossier documents required under Rule 158B?")}
+                    className="flex-1 bg-white/70 backdrop-blur-md border border-[#123321]/10 rounded-xl p-4 hover:bg-white/95 hover:border-[#10B981] hover:shadow-md transition-all text-left group shadow-sm flex flex-col justify-center"
+                  >
+                    <p className="text-xs font-semibold text-[#123321] group-hover:text-[#10B981] transition">Rule 158B Requirements</p>
+                    <p className="text-[10px] text-[#123321]/60 mt-1 line-clamp-2">What are the specific clinical safety dossier documents required?</p>
+                  </button>
+
+                  {/* Right Suggestion */}
+                  <button
+                    onClick={() => setInputPrompt("Is this formulation excluded from patents under Section 3(p) as traditional knowledge?")}
+                    className="flex-1 bg-white/70 backdrop-blur-md border border-[#123321]/10 rounded-xl p-4 hover:bg-white/95 hover:border-[#10B981] hover:shadow-md transition-all text-left group shadow-sm flex flex-col justify-center"
+                  >
+                    <p className="text-xs font-semibold text-[#123321] group-hover:text-[#10B981] transition">Section 3(p) Patentability</p>
+                    <p className="text-[10px] text-[#123321]/60 mt-1 line-clamp-2">Is this formulation excluded from patents under Section 3(p)?</p>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* Chat Stream */
+              <div className="flex-1 w-full overflow-y-auto pr-2 space-y-6 pb-6 scroll-smooth">
+                {messages.map((msg) => (
+                  <div key={msg.id} className={`flex gap-4 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+
+                    {/* Agent Avatar */}
+                    {msg.sender === 'agent' && (
+                      <div className="w-8 h-8 rounded-full bg-[#123321] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
+                        <Bot className="w-4 h-4" />
                       </div>
-                      
-                      {p.dosage_form && (
-                        <span className="text-[10px] font-semibold text-[#667768] shrink-0 ml-1">
-                          {p.dosage_form.split(' ')[0]}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-
-                {filteredProducts.length === 0 && (
-                  <div className="p-4 text-center text-xs text-[#758677] italic">
-                    No products found.
-                  </div>
-                )}
-              </div>
-
-              {/* Sidebar Footer User Info */}
-              <div className="p-3 border-t border-[#ded5c5] bg-[#f5efe4] flex items-center justify-between">
-                <div className="flex items-center space-x-2 truncate">
-                  {user?.picture ? (
-                    <img src={user.picture} alt="" className="w-7 h-7 rounded-full border border-[#c4b59f]" />
-                  ) : (
-                    <div className="w-7 h-7 rounded-full bg-[#1b5e3a] text-white flex items-center justify-center text-xs font-bold">
-                      {user?.name?.[0] || 'U'}
-                    </div>
-                  )}
-                  <span className="text-xs font-semibold text-[#1c291e] truncate max-w-[140px]">
-                    {user?.name || user?.email || 'Ayurveda User'}
-                  </span>
-                </div>
-
-                <button
-                  onClick={() => logout()}
-                  title="Sign out"
-                  className="p-1.5 rounded-lg text-[#822121] hover:bg-[#fdeded] transition cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </motion.aside>
-          )}
-        </AnimatePresence>
-
-        {/* PANE 2: CENTER - Conversational ChatGPT / Gemini Assistant */}
-        <div className="flex-1 h-screen flex flex-col min-w-0 bg-[#fbf7ef] border-r border-[#dacdb7] overflow-hidden">
-          
-          {/* Top Control Bar */}
-          <div className="h-14 px-4 border-b border-[#dacdb7] bg-[#f7f2e4] flex items-center justify-between shrink-0">
-            <div className="flex items-center space-x-2">
-              {!showLeftSidebar && (
-                <button
-                  onClick={() => setShowLeftSidebar(true)}
-                  className="p-2 rounded-lg text-[#667768] hover:text-[#12442d] hover:bg-[#ece4d2] transition cursor-pointer"
-                  title="Open Products Sidebar"
-                >
-                  <PanelLeftOpen className="w-4 h-4" />
-                </button>
-              )}
-
-              <div className="flex items-center space-x-2 truncate">
-                <span className="font-extrabold text-sm text-[#12442d] truncate max-w-xs sm:max-w-md font-serif-heading">
-                  {product.name}
-                </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#eee6d6] text-[#6d5b3d] border border-[#dacdb7] shrink-0">
-                  {product.is_classical ? 'Classical AFI' : 'Proprietary'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center space-x-2">
-              {!showRightDossier && (
-                <button
-                  onClick={() => setShowRightDossier(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#fcfaf6] hover:bg-[#ede5d4] border border-[#dacdb7] text-xs font-bold text-[#1b5e3a] transition cursor-pointer"
-                  title="View Product Dossier"
-                >
-                  <FileCheck className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Product Info</span>
-                </button>
-              )}
-              {latestAnalysis && !analyzing && (
-                <>
-                  <Link
-                    href={`/products/${productId}/roadmap`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#fcfaf6] hover:bg-[#ede5d4] border border-[#dacdb7] text-xs font-bold text-[#1b5e3a] transition cursor-pointer shadow-2xs"
-                  >
-                    <Map className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Regulatory Roadmap</span>
-                  </Link>
-                  <Link
-                    href={`/products/${productId}/risk-scan`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1b5e3a] hover:bg-[#144e34] text-white text-xs font-bold transition cursor-pointer shadow-2xs"
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5 text-[#f6d89b]" />
-                    <span className="hidden sm:inline">Scan Compliance Risks</span>
-                  </Link>
-                  <Link
-                    href={`/products/${productId}/ip-strategy`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12442d] hover:bg-[#0c301f] text-white text-xs font-bold transition cursor-pointer shadow-2xs"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#f6d89b]" />
-                    <span className="hidden sm:inline">Build IP Strategy</span>
-                  </Link>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Full-Height Chat Component in Center */}
-          <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
-            <RegulatoryIntelligence 
-              productId={productId} 
-              productName={product.name}
-              classification={latestAnalysis?.classification}
-              className="h-full border-0 rounded-none shadow-none"
-            />
-          </div>
-        </div>
-
-        {/* PANE 3: RIGHT SIDEBAR - Brief Product Info & Regulatory Dossier */}
-        <AnimatePresence initial={false}>
-          {showRightDossier && (
-            <motion.aside
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 380, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="h-screen w-96 bg-[#ece4d2] flex flex-col shrink-0 overflow-hidden z-20"
-            >
-              {/* Right Pane Header */}
-              <div className="p-4 border-b border-[#dacdb7] flex items-center justify-between bg-[#f7f2e4] shrink-0">
-                <div className="flex items-center space-x-2">
-                  <FileText className="w-4 h-4 text-[#1b5e3a]" />
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#12442d] font-serif-heading">
-                    Product Dossier & Classification
-                  </h3>
-                </div>
-
-                <button
-                  onClick={() => setShowRightDossier(false)}
-                  className="p-1.5 rounded-lg text-[#667768] hover:text-[#12442d] hover:bg-[#ded2bf] transition cursor-pointer"
-                  title="Collapse Product Info"
-                >
-                  <PanelRightClose className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Scrollable Dossier Content */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-5 overscroll-contain">
-                
-                {/* Formulation Profile */}
-                <div className="bg-[#fcfaf6] rounded-xl border border-[#dacdb7] p-4 space-y-3 shadow-2xs">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#697a6c] block mb-0.5">
-                      Commercial Title
-                    </span>
-                    <h4 className="text-base font-black text-[#12442d] leading-tight font-serif-heading">
-                      {product.name}
-                    </h4>
-                  </div>
-
-                  <p className="text-xs text-[#4a5c4d] leading-relaxed">
-                    {product.description}
-                  </p>
-
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {product.dosage_form && (
-                      <span className="px-2 py-0.5 bg-[#faf7f0] border border-[#d8ccba] text-[#1c291e] text-[11px] rounded-md font-semibold">
-                        Form: {product.dosage_form}
-                      </span>
                     )}
-                    {product.intended_use && (
-                      <span className="px-2 py-0.5 bg-[#faf7f0] border border-[#d8ccba] text-[#1c291e] text-[11px] rounded-md font-semibold">
-                        Use: {product.intended_use}
-                      </span>
-                    )}
-                    {product.classical_source && (
-                      <span className="px-2 py-0.5 bg-[#eef6f1] border border-[#c5e1d0] text-[#136639] text-[11px] rounded-md font-semibold">
-                        Source: {product.classical_source}
-                      </span>
-                    )}
-                  </div>
-                </div>
 
-                {/* Classification Hero Card */}
-                {latestAnalysis ? (
-                  <div className="rounded-xl border border-[#dacdb7] bg-[#fcfaf6] overflow-hidden shadow-2xs">
-                    <div className="bg-gradient-to-r from-[#12442d] to-[#1b5e3a] p-4 text-white">
-                      <span className="text-[10px] font-bold text-[#f5ebd7] uppercase tracking-wider block mb-1">
-                        Classification Result
-                      </span>
-                      <div className="text-sm font-black flex items-center text-white font-serif-heading">
-                        {latestAnalysis.classification === "INSUFFICIENT_INFORMATION" ? (
-                          <AlertTriangle className="w-4 h-4 text-[#f8c471] mr-1.5 shrink-0" />
-                        ) : (
-                          <div className="w-2 h-2 rounded-full bg-[#f6d89b] mr-1.5 shrink-0" />
-                        )}
-                        <span>{latestAnalysis.classification.replace(/_/g, ' ')}</span>
+                    <div className={`max-w-[85%] ${msg.sender === 'user' ? 'bg-[#123321] text-white' : 'bg-white/90 border border-[#123321]/15'} px-5 py-4 rounded-2xl shadow-sm text-sm leading-relaxed`}>
+
+                      {/* Markdown Content */}
+                      <div className={`prose prose-sm max-w-none ${msg.sender === 'user' ? 'prose-invert' : 'prose-emerald'}
+                        prose-p:my-1 prose-headings:mb-2 prose-headings:mt-4 prose-li:my-0.5
+                      `}>
+                        <ReactMarkdown
+                          components={{
+                            a: ({ node, ...props }) => {
+                              if (props.href?.startsWith('citation:')) {
+                                const ref = props.href.replace('citation:', '');
+                                return (
+                                  <button
+                                    onClick={() => handleCitationClick(ref, msg.citations)}
+                                    className="inline-flex items-center justify-center bg-emerald-100/80 text-emerald-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1 border border-emerald-200 hover:bg-emerald-500 hover:text-white transition-colors align-text-bottom"
+                                    title="View Citation"
+                                  >
+                                    {props.children}
+                                  </button>
+                                );
+                              }
+                              return <a {...props} className="text-emerald-600 hover:underline" />;
+                            }
+                          }}
+                        >
+                          {msg.sender === 'agent' ? preprocessText(msg.text, msg.citations) : msg.text}
+                        </ReactMarkdown>
                       </div>
 
-                      <div className="mt-3 flex items-center gap-2">
-                        <div className="bg-white/10 px-2.5 py-1 rounded-lg border border-white/20">
-                          <span className="text-[9px] text-[#cfe6d8] block">Confidence</span>
-                          <span className="text-xs font-bold text-white">{latestAnalysis.confidence}%</span>
+                      {/* Citations Footer */}
+                      {msg.citations && msg.citations.length > 0 && (
+                        <div className="mt-4 pt-3 border-t border-black/10 flex flex-wrap gap-2">
+                          {msg.citations.map((cite, idx) => (
+                            <button
+                              key={idx}
+                              onClick={() => handleCitationClick(cite.ref, msg.citations)}
+                              className="group relative cursor-pointer inline-flex items-center justify-center bg-[#E8EFE9] text-[#123321] text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border border-[#123321]/10 hover:bg-[#10B981] hover:text-white transition"
+                            >
+                              [{idx + 1}] {cite.title}
+                            </button>
+                          ))}
                         </div>
-                        {latestAnalysis.confidence_level && (
-                          <div className="bg-white/10 px-2.5 py-1 rounded-lg border border-white/20">
-                            <span className="text-[9px] text-[#cfe6d8] block">Assurance</span>
-                            <span className={`text-xs font-bold ${
-                              latestAnalysis.confidence_level === 'HIGH' ? 'text-[#87f1a8]' :
-                              latestAnalysis.confidence_level === 'MEDIUM' ? 'text-[#ffdd88]' : 'text-[#ff9b9b]'
-                            }`}>
-                              {latestAnalysis.confidence_level}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                      )}
 
-                    {/* Signals List */}
-                    <div className="p-4 space-y-3">
-                      <span className="text-xs font-bold text-[#12442d] block border-b border-[#ebdcc8] pb-1 font-serif-heading">
-                        Rule 158B Legal Signals
-                      </span>
-                      
-                      <div className="space-y-2">
-                        {(() => {
-                          const parsedReasoning = typeof latestAnalysis.reasoning === 'string' 
-                            ? JSON.parse(latestAnalysis.reasoning || '{}') 
-                            : (latestAnalysis.reasoning || {});
-                          
-                          if (!parsedReasoning?.signals || parsedReasoning.signals.length === 0) {
-                            return <p className="text-[11px] text-[#738476] italic">No signals generated.</p>;
-                          }
-
-                          return parsedReasoning.signals.map((signal: any, idx: number) => (
-                            <div key={idx} className="flex items-start bg-[#f6efe1] p-2.5 rounded-lg border border-[#dacdb7] text-xs">
-                              {signal.value ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-[#1b5e3a] mr-2 shrink-0 mt-0.5" />
-                              ) : (
-                                <Clock className="w-3.5 h-3.5 text-[#92a294] mr-2 shrink-0 mt-0.5" />
-                              )}
-                              <div className="space-y-0.5">
-                                <span className="font-bold text-[11px] text-[#1a291e] block">{signal.factor}</span>
-                                {signal.explanation && (
-                                  <p className="text-[11px] text-[#4b5c4f] leading-snug">{signal.explanation}</p>
-                                )}
-                                <span className="inline-block text-[10px] font-semibold text-[#144e34] bg-[#e7f3ec] px-1.5 py-0.2 rounded">
-                                  {signal.impact.replace(/_/g, ' ')}
-                                </span>
-                              </div>
-                            </div>
-                          ));
-                        })()}
-                      </div>
-                    </div>
-
-                    {/* Risk Flags */}
-                    {(() => {
-                      const parsedRiskFlags = typeof latestAnalysis.risk_flags === 'string'
-                        ? JSON.parse(latestAnalysis.risk_flags || '{}')
-                        : (latestAnalysis.risk_flags || {});
-                        
-                      const flagKeys = Object.keys(parsedRiskFlags);
-                      
-                      if (flagKeys.length > 0) {
-                        return (
-                          <div className="p-4 pt-0 space-y-2">
-                            <span className="text-xs font-bold text-[#a82929] block border-b border-[#f7dcdc] pb-1">
-                              Risk Flags
-                            </span>
-                            {flagKeys.map((key) => (
-                              <div key={key} className="bg-[#fdf4f4] border border-[#f5c6c6] rounded-lg p-2.5 text-xs">
-                                <span className="font-bold text-[#822121] text-[11px] block">{key.replace(/_/g, ' ')}</span>
-                                <span className="text-[11px] text-[#913232] leading-snug">{parsedRiskFlags[key]}</span>
-                              </div>
+                      {/* Quick Actions (Official Resource Navigator) */}
+                      {msg.quick_actions && msg.quick_actions.length > 0 && (
+                        <div className="mt-3 pt-3 border-t border-black/10">
+                          <span className="text-[11px] font-mono font-bold text-[#123321] block tracking-wider mb-2">
+                            QUICK ACTIONS
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {msg.quick_actions.map((action, idx) => (
+                              <button
+                                key={idx}
+                                onClick={() => window.open(action.url, '_blank')}
+                                className="bg-white border border-[#10B981]/40 text-[#123321] px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-[#10B981]/10 hover:border-[#10B981] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                                <span>{action.label}</span>
+                              </button>
                             ))}
                           </div>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </div>
-                ) : (
-                  <div className="bg-[#ffffff] rounded-xl border border-[#ded5c5] p-5 text-center shadow-2xs space-y-3">
-                    <Sparkles className="w-8 h-8 text-[#1b5e3a] mx-auto" />
-                    <h4 className="text-sm font-bold text-[#1c291e]">Formulation Awaiting Audit</h4>
-                    <p className="text-xs text-[#667768]">Execute autonomous classification across Rule 158B and TKDL databases.</p>
-                    <button
-                      onClick={handleAnalyze}
-                      disabled={analyzing}
-                      className="w-full py-2.5 px-4 bg-[#1b5e3a] hover:bg-[#144e34] text-white rounded-xl text-xs font-bold transition cursor-pointer"
-                    >
-                      {analyzing ? 'Analyzing...' : 'Run Classification Audit'}
-                    </button>
-                  </div>
-                )}
+                        </div>
+                      )}
+                    </div>
 
-                {/* Extracted Parameters (Collapsible) */}
-                {latestAnalysis && (
-                  <div className="bg-[#ffffff] rounded-xl border border-[#ded5c5] overflow-hidden text-xs shadow-2xs">
-                    <button
-                      onClick={() => setShowRawData(!showRawData)}
-                      className="w-full p-3 flex items-center justify-between text-left font-bold text-xs text-[#1a291e] hover:bg-[#f6efe4] transition cursor-pointer"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <FileCheck className="w-3.5 h-3.5 text-[#1b5e3a]" /> Extracted Parameters
-                      </span>
-                      {showRawData ? <ChevronUp className="w-3.5 h-3.5 text-[#667768]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#667768]" />}
-                    </button>
-
-                    {showRawData && (
-                      <div className="p-3 border-t border-[#ded5c5] bg-[#faf8f3]">
-                        <pre className="text-[10px] text-[#2b3c2f] font-mono whitespace-pre-wrap max-h-48 overflow-y-auto bg-white p-2 rounded border border-[#e8dfd0]">
-                          {(() => {
-                            const parsedData = typeof latestAnalysis.extracted_data === 'string'
-                              ? JSON.parse(latestAnalysis.extracted_data || '{}')
-                              : (latestAnalysis.extracted_data || {});
-                            return JSON.stringify(parsedData, null, 2);
-                          })()}
-                        </pre>
+                    {/* User Avatar */}
+                    {msg.sender === 'user' && (
+                      <div className="w-8 h-8 rounded-full bg-[#E8EFE9] text-[#123321] border border-[#123321]/20 flex items-center justify-center shrink-0 shadow-sm mt-1">
+                        <User className="w-4 h-4" />
                       </div>
                     )}
                   </div>
-                )}
+                ))}
 
-                {/* 4 Guardrails Summary */}
-                <div className="space-y-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#144e34] block">
-                    Institutional Guardrails
-                  </span>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-[#ffffff] p-2.5 rounded-xl border border-[#ded5c5]">
-                      <span className="font-bold text-[11px] text-[#144e34] block">AYUSH 158B</span>
-                      <span className="text-[10px] text-[#637365]">Dossier checks</span>
+                {isProcessing && (
+                  <div className="flex gap-4 justify-start">
+                    <div className="w-8 h-8 rounded-full bg-[#163C27] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
+                      <Bot className="w-4 h-4 animate-pulse" />
                     </div>
-                    <div className="bg-[#ffffff] p-2.5 rounded-xl border border-[#ded5c5]">
-                      <span className="font-bold text-[11px] text-[#144e34] block">Patent 3(p)</span>
-                      <span className="text-[10px] text-[#637365]">Prior-art pre-audit</span>
-                    </div>
-                    <div className="bg-[#ffffff] p-2.5 rounded-xl border border-[#ded5c5]">
-                      <span className="font-bold text-[11px] text-[#144e34] block">TKDL Samhita</span>
-                      <span className="text-[10px] text-[#637365]">Exclusions verify</span>
-                    </div>
-                    <div className="bg-[#ffffff] p-2.5 rounded-xl border border-[#ded5c5]">
-                      <span className="font-bold text-[11px] text-[#144e34] block">NBA ABS</span>
-                      <span className="text-[10px] text-[#637365]">Bio-resource audit</span>
+                    <div className="bg-white/90 border border-[#163C27]/15 px-5 py-3 rounded-2xl shadow-sm flex items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-4 h-4 border-2 border-[#10B981] border-t-transparent rounded-full animate-spin shrink-0" />
+                        <span className="text-sm font-medium text-[#163C27] animate-pulse">
+                          {loadingSteps[loadingStep]}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-
-                {/* Legal Note */}
-                <div className="bg-[#fefaf0] border border-[#f2deb1] rounded-xl p-3 text-[10px] text-[#7e5c1d] flex items-start space-x-2">
-                  <Info className="w-3.5 h-3.5 text-[#c98a2c] shrink-0 mt-0.5" />
-                  <p className="leading-snug">
-                    Informational regulatory audit under AYUSH & Indian Patent statutes. Does not substitute for formal legal clearance.
-                  </p>
-                </div>
-
+                )}
+                <div ref={chatEndRef} />
               </div>
-            </motion.aside>
-          )}
-        </AnimatePresence>
+            )}
+
+            {/* Sticky Bottom Input Box (Only when messages exist) */}
+            {messages.length > 0 && (
+              <div className="w-full max-w-3xl shrink-0">
+                <div className="bg-white border border-[#123321]/20 rounded-3xl shadow-lg flex items-end p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all">
+                  <textarea
+                    ref={inputRef}
+                    value={inputPrompt}
+                    onChange={(e) => setInputPrompt(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Message IP-SAKTI..."
+                    className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-48 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
+                    rows={1}
+                  />
+                  <button
+                    onClick={handleMicClick}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mb-1 mx-1 ${isRecording
+                        ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
+                        : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
+                      }`}
+                    title={isRecording ? "Stop Recording" : "Speak in Hindi"}
+                  >
+                    {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                  <button
+                    onClick={() => handleSendPrompt()}
+                    disabled={!inputPrompt.trim() || isProcessing || isRecording}
+                    className="w-10 h-10 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 shrink-0 mb-1 mr-1"
+                  >
+                    <SendHorizontal className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="text-center mt-2 text-[10px] text-[#123321]/50">
+                  AI can make mistakes. Verify important legal or regulatory information.
+                </div>
+              </div>
+            )}
+
+          </div>
+        </main>
+
+        {/* ======================================================================= */}
+        {/* RIGHT CITATION SIDEBAR */}
+        {/* ======================================================================= */}
+        {activeCitation && (
+          <aside className="w-[320px] bg-white border-l border-[#123321]/10 flex flex-col shrink-0 shadow-[-4px_0_15px_rgba(0,0,0,0.03)] z-20">
+            <div className="p-4 border-b border-[#123321]/10 flex items-center justify-between sticky top-0 bg-white">
+              <h3 className="font-bold text-[#123321] text-sm flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#10B981]" />
+                Citation Details
+              </h3>
+              <button onClick={() => setActiveCitation(null)} className="p-1.5 hover:bg-[#F7F4EC] rounded-md text-[#123321]/60 hover:text-[#123321] transition-colors">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-6 overflow-y-auto">
+              <div>
+                <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Source Document</h4>
+                <p className="text-sm font-semibold text-[#123321] leading-snug">{activeCitation.title}</p>
+              </div>
+
+              <div>
+                <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Reference ID</h4>
+                <div className="bg-[#F7F4EC] border border-[#123321]/5 p-2 rounded-md">
+                  <p className="text-[11px] font-mono text-[#123321]/70 break-all">{activeCitation.ref}</p>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-1.5">Evidence Snippet</h4>
+                <div className="text-sm text-[#123321]/90 bg-emerald-50/60 p-4 rounded-xl border border-emerald-100 italic leading-relaxed shadow-sm">
+                  &quot;{activeCitation.snippet}&quot;
+                </div>
+              </div>
+
+              {/* Backup / Quick Links */}
+              <div className="pt-6 border-t border-[#123321]/10">
+                <h4 className="text-[10px] font-bold text-[#123321]/40 uppercase tracking-widest mb-3">Backup Knowledge / Related Laws</h4>
+                <ul className="space-y-2">
+                  <li>
+                    <a href="https://cdsco.gov.in/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[#163C27] hover:text-[#10B981] p-2 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-100">
+                      <Compass className="w-3.5 h-3.5" />
+                      Drugs & Cosmetics Act, 1940
+                    </a>
+                  </li>
+                  <li>
+                    <a href="http://nbaindia.org/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[#163C27] hover:text-[#10B981] p-2 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-100">
+                      <Compass className="w-3.5 h-3.5" />
+                      Biological Diversity Act, 2002
+                    </a>
+                  </li>
+                  <li>
+                    <a href="https://ayush.gov.in/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold text-[#163C27] hover:text-[#10B981] p-2 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-100">
+                      <Compass className="w-3.5 h-3.5" />
+                      AYUSH Regulatory Guidelines
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </aside>
+        )}
 
       </div>
     </ProtectedRoute>

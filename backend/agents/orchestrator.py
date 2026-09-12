@@ -1,5 +1,8 @@
 import asyncio
 import uuid
+import re
+import json
+import os
 from agents.context import AgentContext, AgentQueryRequest, AgentQueryResponse
 from agents.llm_provider import LLMProvider
 from agents.legal_ip_agent import LegalIPAgent
@@ -18,6 +21,60 @@ class Orchestrator:
             "abs": ABSAgent()
         }
         self.evidence_agent = EvidenceSafetyAgent()
+        
+        self.official_resources = []
+        try:
+            resources_path = os.path.join(os.path.dirname(__file__), '..', 'official_resources..json')
+            if os.path.exists(resources_path):
+                with open(resources_path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                    self.official_resources = data.get("resources", [])
+        except Exception as e:
+            print(f"[ORCHESTRATOR] Failed to load official resources: {e}")
+
+    def _resolve_quick_actions(self, intent_data: dict) -> list[dict]:
+        if not self.official_resources:
+            return []
+            
+        domain = intent_data.get("domain", "").lower()
+        jurisdiction = intent_data.get("jurisdiction", "").lower()
+        action = intent_data.get("action", "").lower()
+        
+        if not domain and not action:
+            return []
+            
+        matched = []
+        for res in self.official_resources:
+            if not res.get("verified", False):
+                continue
+                
+            score = 0
+            res_domain = res.get("domain", "").lower()
+            res_jurisdiction = res.get("jurisdiction", "").lower()
+            res_action = res.get("action", "").lower()
+            
+            if domain and res_domain == domain:
+                score += 1
+            if jurisdiction and res_jurisdiction == jurisdiction:
+                score += 1
+            if action and res_action == action:
+                score += 2 # Action is a strong match
+                
+            if score >= 2:
+                matched.append((score, res))
+                
+        # Sort by score descending
+        matched.sort(key=lambda x: x[0], reverse=True)
+        
+        quick_actions = []
+        for _, res in matched[:3]:
+            quick_actions.append({
+                "label": res.get("label") or res.get("name"),
+                "url": res.get("url"),
+                "type": "official_resource"
+            })
+            
+        return quick_actions
 
     async def route_query(self, query: str) -> list[str]:
         """Determine which specialist agents to invoke."""
@@ -46,6 +103,56 @@ Return a JSON object with a list of agent keys:
         request_id = str(uuid.uuid4())
         print(f"[ORCHESTRATOR] Received query: {request.query}")
         
+        # --- LLM Intent Gate ---
+        intent_prompt = f"""
+Analyze the user query: "{request.query}"
+
+Classify it as either:
+- "CONVERSATIONAL": greetings, thanks, goodbye, simple acknowledgements, casual small talk.
+- "SUBSTANTIVE": anything requiring IP, Ayurveda, legal, regulatory, formulation, prior-art, ABS, or other domain knowledge.
+
+If "SUBSTANTIVE", optionally extract the following to help with quick actions:
+- "domain": e.g., "patent", "trademark", "design", "gi", "copyright", "legal"
+- "jurisdiction": e.g., "india", "international"
+- "action": e.g., "search", "file", "form", "status", "register", "journal", "home"
+
+Return a JSON object:
+For CONVERSATIONAL:
+{{"intent": "CONVERSATIONAL"}}
+
+For SUBSTANTIVE:
+{{"intent": "SUBSTANTIVE", "domain": "patent", "jurisdiction": "india", "action": "file"}}
+(fields are optional if unknown)
+"""
+        intent_result = await self.llm.generate_structured(intent_prompt)
+        intent = intent_result.get("intent", "SUBSTANTIVE")
+        
+        if intent == "CONVERSATIONAL":
+            print("[ORCHESTRATOR] Intent: CONVERSATIONAL -> Early exit")
+            
+            response_prompt = f"""
+The user sent a conversational message: "{request.query}"
+Reply with a short, polite, natural response (1-2 sentences). Do not offer legal advice.
+Return ONLY the text response.
+"""
+            conv_response = await self.llm.generate_text(response_prompt)
+            
+            return AgentQueryResponse(
+                request_id=request_id,
+                answer=conv_response or "Hello! How can I assist you with your IP or legal queries today?",
+                agents_used=[],
+                citations=[],
+                confidence={"score": 1.0, "level": "HIGH"},
+                safety={"decision": "SAFE", "requires_escalation": False, "reasoning": "Conversational intent"}
+            )
+        # --- END LLM Intent Gate ---
+        
+        quick_actions = []
+        if intent == "SUBSTANTIVE":
+            quick_actions = self._resolve_quick_actions(intent_result)
+            if quick_actions:
+                print(f"[ORCHESTRATOR] Resolved Quick Actions: {[qa['label'] for qa in quick_actions]}")
+            
         context = AgentContext(
             request_id=request_id,
             original_query=request.query,
@@ -104,6 +211,7 @@ Do not hallucinate specific citations if you do not know them perfectly, but do 
             answer=context.final_answer or "An error occurred while generating the response.",
             agents_used=[self.available_agents[k].name for k in selected_agent_keys] + [self.evidence_agent.name],
             citations=citations_dict,
+            quick_actions=quick_actions,
             confidence=context.confidence.dict() if context.confidence else {},
             safety=context.safety_decision.dict() if context.safety_decision else {}
         )

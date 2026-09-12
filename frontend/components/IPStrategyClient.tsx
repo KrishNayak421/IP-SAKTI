@@ -113,16 +113,16 @@ export function IPStrategyClient({ productId, productName }: IPStrategyClientPro
 
   if (!strategy && !analyzing) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 bg-[#fbf7ef]">
-        <div className="bg-white p-8 rounded-2xl border border-[#ded5c5] max-w-md text-center shadow-xs">
-          <ShieldCheck className="w-12 h-12 text-[#1b5e3a] mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-[#12442d] mb-2 font-serif-heading">IP Protection Strategy</h2>
-          <p className="text-sm text-[#667768] mb-6">
+      <div className="flex-1 flex flex-col items-center justify-center p-8 bg-transparent">
+        <div className="bg-white/80 backdrop-blur-md p-8 rounded-2xl border border-[#163C27]/10 max-w-md text-center shadow-sm">
+          <ShieldCheck className="w-12 h-12 text-[#10B981] mx-auto mb-4" />
+          <h2 className="text-xl font-bold text-[#14281D] mb-2 font-serif-heading">IP Protection Strategy</h2>
+          <p className="text-sm text-[#637365] mb-6">
             Generate an AI-assisted IP strategy map evaluating Patent, Trademark, Trade Secret, and other protection routes based on formulation classification.
           </p>
           <button
             onClick={() => handleGenerate()}
-            className="w-full py-3 px-4 bg-[#1b5e3a] hover:bg-[#144e34] text-white rounded-xl text-sm font-bold transition shadow-xs"
+            className="w-full py-3 px-4 bg-[#163C27] hover:bg-[#1B4D31] text-white rounded-xl text-sm font-bold transition shadow-sm"
           >
             Generate Strategy
           </button>
@@ -133,18 +133,18 @@ export function IPStrategyClient({ productId, productName }: IPStrategyClientPro
 
   if (analyzing) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 bg-[#fbf7ef]">
-        <div className="bg-white p-8 rounded-2xl border border-[#ded5c5] max-w-md w-full text-center shadow-xs space-y-4">
-          <div className="w-10 h-10 border-4 border-[#1b5e3a] border-t-transparent rounded-full animate-spin mx-auto" />
-          <h2 className="text-lg font-bold text-[#12442d] font-serif-heading">Analyzing IP Routes...</h2>
-          <p className="text-xs text-[#667768] animate-pulse">Evaluating formulation novelty, brand identity, and traditional knowledge constraints.</p>
+      <div className="flex-1 flex flex-col items-center justify-center p-8 bg-transparent">
+        <div className="bg-white/80 backdrop-blur-md p-8 rounded-2xl border border-[#163C27]/10 max-w-md w-full text-center shadow-sm space-y-4">
+          <div className="w-10 h-10 border-4 border-[#10B981] border-t-transparent rounded-full animate-spin mx-auto" />
+          <h2 className="text-lg font-bold text-[#14281D] font-serif-heading">Analyzing IP Routes...</h2>
+          <p className="text-xs text-[#637365] animate-pulse">Evaluating formulation novelty, brand identity, and traditional knowledge constraints.</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#fbf7ef] p-6 relative">
+    <div className="flex-1 overflow-y-auto bg-transparent p-6 relative">
       <div className="max-w-4xl mx-auto space-y-6">
         
         {/* Header Section */}

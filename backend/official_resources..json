@@ -1,0 +1,319 @@
+{
+    "version": "1.0.0",
+    "last_verified": "2026-09-11",
+    "policy": {
+        "only_verified_official_sources": true,
+        "allow_web_search_fallback": false,
+        "allow_llm_generated_urls": false
+    },
+    "resources": [
+        {
+            "id": "india_patent_public_search",
+            "name": "IP India Patent Public Search",
+            "label": "Search Official Patent Database",
+            "domain": "patent",
+            "jurisdiction": "india",
+            "action": "search",
+            "authority": "IP India",
+            "url": "https://iprsearch.ipindia.gov.in/PublicSearch/PublicationSearch/ApplicationStatus",
+            "verified": true
+        },
+        {
+            "id": "india_patent_filing",
+            "name": "IP India Patent e-Filing",
+            "label": "Open Patent e-Filing",
+            "domain": "patent",
+            "jurisdiction": "india",
+            "action": "file",
+            "authority": "IP India",
+            "url": "https://ipronline.ipindia.gov.in/",
+            "verified": true
+        },
+        {
+            "id": "india_patent_form_1",
+            "name": "Patent Application Form 1",
+            "label": "Open Patent Application Form",
+            "domain": "patent",
+            "jurisdiction": "india",
+            "action": "form",
+            "authority": "IP India",
+            "url": "https://ipindia.gov.in/frontend/pdf/forms_and_official_fees/02%20form-1.pdf",
+            "verified": true
+        },
+        {
+            "id": "india_patent_forms",
+            "name": "Patent Forms and Official Fees",
+            "label": "View Patent Forms & Fees",
+            "domain": "patent",
+            "jurisdiction": "india",
+            "action": "forms",
+            "authority": "IP India",
+            "url": "https://ipindia.gov.in/patents-before-you-apply-forms-official-fees",
+            "verified": true
+        },
+        {
+            "id": "india_patent_status",
+            "name": "Patent Application Status",
+            "label": "Check Patent Application Status",
+            "domain": "patent",
+            "jurisdiction": "india",
+            "action": "status",
+            "authority": "IP India",
+            "url": "https://iprsearch.ipindia.gov.in/",
+            "verified": true
+        },
+        {
+            "id": "india_patent_journal",
+            "name": "Patent and Design Journal",
+            "label": "View Patent Journal",
+            "domain": "patent",
+            "jurisdiction": "india",
+            "action": "journal",
+            "authority": "IP India",
+            "url": "https://search.ipindia.gov.in/IPOJournal/Journal/Patent",
+            "verified": true
+        },
+        {
+            "id": "india_trademark_search",
+            "name": "IP India Trademark Public Search",
+            "label": "Search Official Trademark Database",
+            "domain": "trademark",
+            "jurisdiction": "india",
+            "action": "search",
+            "authority": "Trade Marks Registry, IP India",
+            "url": "https://tmrsearch.ipindia.gov.in/tmrpublicsearch/?hl=en-IN",
+            "verified": true
+        },
+        {
+            "id": "india_trademark_search_ai",
+            "name": "IP India AI/ML Trademark Search",
+            "label": "Search Trademarks with AI/ML",
+            "domain": "trademark",
+            "jurisdiction": "india",
+            "action": "search_ai",
+            "authority": "Trade Marks Registry, IP India",
+            "url": "https://tmsearch.ipindia.gov.in/",
+            "verified": true
+        },
+        {
+            "id": "india_trademark_filing",
+            "name": "IP India Trademark e-Filing",
+            "label": "Open Trademark e-Filing",
+            "domain": "trademark",
+            "jurisdiction": "india",
+            "action": "file",
+            "authority": "Trade Marks Registry, IP India",
+            "url": "https://www.ipindiaonline.gov.in/trademarkefiling/user/frmLoginNew.aspx",
+            "verified": true
+        },
+        {
+            "id": "india_trademark_status",
+            "name": "Trademark Application Status",
+            "label": "Check Trademark Application Status",
+            "domain": "trademark",
+            "jurisdiction": "india",
+            "action": "status",
+            "authority": "Trade Marks Registry, IP India",
+            "url": "https://tmrsearch.ipindia.gov.in/estatus/OTP/index",
+            "verified": true
+        },
+        {
+            "id": "india_trademark_eregister",
+            "name": "Trademark e-Register",
+            "label": "View Trademark e-Register",
+            "domain": "trademark",
+            "jurisdiction": "india",
+            "action": "register",
+            "authority": "Trade Marks Registry, IP India",
+            "url": "https://tmrsearch.ipindia.gov.in/eregister/",
+            "verified": true
+        },
+        {
+            "id": "india_trademark_journal",
+            "name": "Trade Mark Journal",
+            "label": "View Trademark Journal",
+            "domain": "trademark",
+            "jurisdiction": "india",
+            "action": "journal",
+            "authority": "Trade Marks Registry, IP India",
+            "url": "https://search.ipindia.gov.in/IPOJournal/Journal/Trademark",
+            "verified": true
+        },
+        {
+            "id": "india_design_search",
+            "name": "IP India Design Search",
+            "label": "Search Official Design Database",
+            "domain": "design",
+            "jurisdiction": "india",
+            "action": "search",
+            "authority": "Designs Wing, IP India",
+            "url": "https://search.ipindia.gov.in/designsearch",
+            "verified": true
+        },
+        {
+            "id": "india_design_filing",
+            "name": "IP India Design e-Filing",
+            "label": "Open Design e-Filing",
+            "domain": "design",
+            "jurisdiction": "india",
+            "action": "file",
+            "authority": "Designs Wing, IP India",
+            "url": "https://online.ipindia.gov.in/eDesign/goForLogin/doLogin",
+            "verified": true
+        },
+        {
+            "id": "india_design_status",
+            "name": "Design Application Status",
+            "label": "Check Design Application Status",
+            "domain": "design",
+            "jurisdiction": "india",
+            "action": "status",
+            "authority": "Designs Wing, IP India",
+            "url": "https://search.ipindia.gov.in/",
+            "verified": true
+        },
+        {
+            "id": "india_design_eregister",
+            "name": "Design e-Register",
+            "label": "View Design e-Register",
+            "domain": "design",
+            "jurisdiction": "india",
+            "action": "register",
+            "authority": "Designs Wing, IP India",
+            "url": "https://search.ipindia.gov.in/",
+            "verified": true
+        },
+        {
+            "id": "india_gi_search",
+            "name": "Geographical Indications Public Search",
+            "label": "Search Official GI Database",
+            "domain": "gi",
+            "jurisdiction": "india",
+            "action": "search",
+            "authority": "Geographical Indications Registry, IP India",
+            "url": "https://search.ipindia.gov.in/GIRPublicSearch/",
+            "verified": true
+        },
+        {
+            "id": "india_gi_filing",
+            "name": "GI e-Filing",
+            "label": "Open GI e-Filing",
+            "domain": "gi",
+            "jurisdiction": "india",
+            "action": "file",
+            "authority": "Geographical Indications Registry, IP India",
+            "url": "https://online.ipindia.gov.in/eGir/Login/LoginNew.aspx",
+            "verified": true
+        },
+        {
+            "id": "india_gi_forms",
+            "name": "GI Forms",
+            "label": "View GI Application Forms",
+            "domain": "gi",
+            "jurisdiction": "india",
+            "action": "forms",
+            "authority": "Geographical Indications Registry, IP India",
+            "url": "https://ipindia.gov.in/geographical-indications-before-you-apply-forms",
+            "verified": true
+        },
+        {
+            "id": "india_gi_status",
+            "name": "GI Application Status",
+            "label": "Check GI Application Status",
+            "domain": "gi",
+            "jurisdiction": "india",
+            "action": "status",
+            "authority": "Geographical Indications Registry, IP India",
+            "url": "https://search.ipindia.gov.in/",
+            "verified": true
+        },
+        {
+            "id": "india_copyright",
+            "name": "Copyright Office",
+            "label": "Open Copyright Office",
+            "domain": "copyright",
+            "jurisdiction": "india",
+            "action": "home",
+            "authority": "Copyright Office, Government of India",
+            "url": "https://copyright.gov.in/",
+            "verified": true
+        },
+        {
+            "id": "india_copyright_filing",
+            "name": "Copyright e-Filing",
+            "label": "Open Copyright e-Filing",
+            "domain": "copyright",
+            "jurisdiction": "india",
+            "action": "file",
+            "authority": "Copyright Office, Government of India",
+            "url": "https://copyright.gov.in/",
+            "verified": true
+        },
+        {
+            "id": "wipo_patentscope",
+            "name": "WIPO PATENTSCOPE",
+            "label": "Search International Patent Database",
+            "domain": "patent",
+            "jurisdiction": "international",
+            "action": "search",
+            "authority": "WIPO",
+            "url": "https://patentscope.wipo.int/",
+            "verified": true
+        },
+        {
+            "id": "wipo_global_brand_database",
+            "name": "WIPO Global Brand Database",
+            "label": "Search Global Trademark Database",
+            "domain": "trademark",
+            "jurisdiction": "international",
+            "action": "search",
+            "authority": "WIPO",
+            "url": "https://branddb.wipo.int/",
+            "verified": true
+        },
+        {
+            "id": "wipo_global_design_database",
+            "name": "WIPO Global Design Database",
+            "label": "Search Global Design Database",
+            "domain": "design",
+            "jurisdiction": "international",
+            "action": "search",
+            "authority": "WIPO",
+            "url": "https://www.wipo.int/en/web/global-design-database",
+            "verified": true
+        },
+        {
+            "id": "wipo_lex",
+            "name": "WIPO Lex",
+            "label": "Search International IP Laws",
+            "domain": "legal",
+            "jurisdiction": "international",
+            "action": "research",
+            "authority": "WIPO",
+            "url": "https://www.wipo.int/en/web/wipolex",
+            "verified": true
+        },
+        {
+            "id": "wipo_madrid_monitor",
+            "name": "Madrid Monitor",
+            "label": "Check International Trademark Status",
+            "domain": "trademark",
+            "jurisdiction": "international",
+            "action": "status",
+            "authority": "WIPO",
+            "url": "https://www.wipo.int/madrid/monitor/en/",
+            "verified": true
+        },
+        {
+            "id": "wipo_hague_express",
+            "name": "Hague Express",
+            "label": "Search International Designs",
+            "domain": "design",
+            "jurisdiction": "international",
+            "action": "search",
+            "authority": "WIPO",
+            "url": "https://www.wipo.int/hague/monitor/en/",
+            "verified": true
+        }
+    ]
+}

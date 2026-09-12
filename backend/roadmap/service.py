@@ -24,10 +24,11 @@ def generate_compliance_roadmap(
         Analysis.status == "COMPLETED"
     ).order_by(Analysis.created_at.desc()).first()
     
-    if not latest_analysis:
-        raise ValueError("Product classification is required before generating a compliance roadmap.")
+    classification_value = latest_analysis.classification if latest_analysis else "UNCLASSIFIED"
+    confidence_value = latest_analysis.confidence if latest_analysis else 0
+    analysis_id = latest_analysis.id if latest_analysis else None
         
-    print(f"[ROADMAP_CLASSIFICATION] Classification: {latest_analysis.classification}")
+    print(f"[ROADMAP_CLASSIFICATION] Classification: {classification_value}")
     
     product_data = {
         "id": product.id,
@@ -41,8 +42,8 @@ def generate_compliance_roadmap(
     }
     
     classification_data = {
-        "classification": latest_analysis.classification,
-        "confidence": latest_analysis.confidence
+        "classification": classification_value,
+        "confidence": confidence_value
     }
 
     # 3. Initialize state
@@ -93,7 +94,7 @@ def generate_compliance_roadmap(
     # 6. Save to database
     db_roadmap = ComplianceRoadmap(
         product_id=product.id,
-        analysis_id=latest_analysis.id,
+        analysis_id=analysis_id,
         status=response_data["overall_status"],
         confidence=response_data["confidence"],
         roadmap_json=response_data

@@ -50,6 +50,7 @@ class AgentQueryResponse(BaseModel):
     answer: str
     agents_used: List[str]
     citations: List[Dict[str, Any]]
+    quick_actions: List[Dict[str, Any]] = []
     confidence: Dict[str, Any]
     safety: Dict[str, Any]
     disclaimer: str = "Information provided is for informational purposes only and does not constitute legal advice."

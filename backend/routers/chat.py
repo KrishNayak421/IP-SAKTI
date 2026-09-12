@@ -48,7 +48,8 @@ async def send_message(session_id: int, msg_data: ChatMessageCreate, db: Session
 
     # 2. Query Agent Orchestrator
     try:
-        request = AgentQueryRequest(query=msg_data.text)
+        user_id = session.product.user_id if session.product else None
+        request = AgentQueryRequest(query=msg_data.text, user_id=user_id)
         agent_response = await orchestrator.run(request)
         
         # 3. Save Agent Message

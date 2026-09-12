@@ -30,6 +30,7 @@ class AgentResult(BaseModel):
 class AgentContext(BaseModel):
     request_id: str
     original_query: str
+    user_id: Optional[int] = None
     jurisdiction: str = "india"
     language: str = "en"
     intent: Optional[str] = None
@@ -42,6 +43,7 @@ class AgentContext(BaseModel):
 
 class AgentQueryRequest(BaseModel):
     query: str
+    user_id: Optional[int] = None
     jurisdiction: str = "india"
     language: str = "en"
 

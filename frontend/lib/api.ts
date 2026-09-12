@@ -99,3 +99,9 @@ export const voiceApi = {
     return response.json();
   }
 };
+
+export const connectorsApi = {
+  getStatus: (provider: string) => fetchAPI(`/api/v1/connectors/${provider}/status`, { method: 'GET' }),
+  disconnect: (provider: string) => fetchAPI(`/api/v1/connectors/${provider}/disconnect`, { method: 'POST' }),
+  getConnectUrl: (provider: string) => fetchAPI(`/api/v1/connectors/${provider}/connect`, { method: 'GET' }),
+};

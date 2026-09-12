@@ -21,3 +21,5 @@ langchain-core
 openai
 pydantic-settings
 
+# --- External Connectors ---
+mcp

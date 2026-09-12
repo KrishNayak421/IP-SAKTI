@@ -10,6 +10,8 @@ from agents.prior_art_tk_agent import PriorArtTKAgent
 from agents.formulation_agent import FormulationAgent
 from agents.abs_agent import ABSAgent
 from agents.evidence_safety_agent import EvidenceSafetyAgent
+from database import SessionLocal
+from services.mcp_client import ExternalConnectionManager
 
 class Orchestrator:
     def __init__(self):
@@ -156,9 +158,37 @@ Return ONLY the text response.
         context = AgentContext(
             request_id=request_id,
             original_query=request.query,
+            user_id=request.user_id,
             jurisdiction=request.jurisdiction,
             language=request.language
         )
+        
+        # --- UnfoldIP Integration ---
+        unfoldip_used = False
+        unfoldip_citations = []
+        if request.user_id:
+            with SessionLocal() as db_session:
+                unfoldip_client = ExternalConnectionManager.get_unfoldip_client(db_session, request.user_id)
+                
+                # Simple logic to determine if it's useful based on LLM intent or keywords
+                query_lower = request.query.lower()
+                needs_patent_search = "patent" in query_lower or "prior art" in query_lower or intent_result.get("domain") == "patent"
+                
+                if unfoldip_client and needs_patent_search:
+                    print(f"[ORCHESTRATOR] UnfoldIP is connected. Performing external patent search via MCP...")
+                    try:
+                        results = await unfoldip_client.search_patents(request.query)
+                        if results:
+                            unfoldip_used = True
+                            for res in results:
+                                unfoldip_citations.append({
+                                    "source_title": res.get("title", "UnfoldIP Patent Result"),
+                                    "chunk_id": res.get("url") or res.get("patent_number") or "unfoldip_mcp",
+                                    "text": res.get("text", "No abstract available.")
+                                })
+                    except Exception as e:
+                        print(f"[ORCHESTRATOR] UnfoldIP MCP call failed: {e}")
+        # --- END UnfoldIP Integration ---
         
         selected_agent_keys = await self.route_query(request.query)
         context.selected_agents = selected_agent_keys
@@ -206,10 +236,18 @@ Do not hallucinate specific citations if you do not know them perfectly, but do 
         # Format Final Response
         citations_dict = [c.dict() for c in context.citations]
         
+        # Append external citations
+        if unfoldip_citations:
+            citations_dict.extend(unfoldip_citations)
+            
+        agents_used_list = [self.available_agents[k].name for k in selected_agent_keys] + [self.evidence_agent.name]
+        if unfoldip_used:
+            agents_used_list.append("UnfoldIP")
+            
         return AgentQueryResponse(
             request_id=context.request_id,
             answer=context.final_answer or "An error occurred while generating the response.",
-            agents_used=[self.available_agents[k].name for k in selected_agent_keys] + [self.evidence_agent.name],
+            agents_used=agents_used_list,
             citations=citations_dict,
             quick_actions=quick_actions,
             confidence=context.confidence.dict() if context.confidence else {},

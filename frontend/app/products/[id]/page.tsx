@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { productApi, chatApi, voiceApi } from '@/lib/api';
+import { productApi, agentApi, chatApi, connectorsApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -19,7 +19,12 @@ import {
   ArrowLeft,
   Mic,
   Square,
-  X
+  X,
+  RotateCcw,
+  Sparkles,
+  Network,
+  Brain,
+  CheckCircle2
 } from 'lucide-react';
 
 interface Message {
@@ -41,6 +46,11 @@ export default function ProductWorkstationPage() {
   // Chat State
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
+
+  const [unfoldipStatus, setUnfoldipStatus] = useState<string>('not_connected');
+  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+
   const [inputPrompt, setInputPrompt] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -66,7 +76,40 @@ export default function ProductWorkstationPage() {
   useEffect(() => {
     loadData();
     loadSessions();
+    checkUnfoldipStatus();
   }, [productId]);
+
+  const checkUnfoldipStatus = async () => {
+    try {
+      const res = await connectorsApi.getStatus('unfoldip');
+      setUnfoldipStatus(res.status);
+    } catch (e) {
+      console.error("Failed to check UnfoldIP status");
+    }
+  };
+
+  const handleConnectUnfoldip = async () => {
+    try {
+      const res = await connectorsApi.getConnectUrl('unfoldip');
+      if (res.authorization_url) {
+        window.location.assign(res.authorization_url);
+      }
+    } catch (e) {
+      alert("Failed to start connection process.");
+    }
+  };
+
+  const handleDisconnectUnfoldip = async () => {
+    try {
+      if (confirm("Disconnect UnfoldIP?\n\nIP-SAKTI will no longer use your connected UnfoldIP access.")) {
+        await connectorsApi.disconnect('unfoldip');
+        setUnfoldipStatus('disconnected');
+        setIsPopoverOpen(false);
+      }
+    } catch (e) {
+      alert("Failed to disconnect.");
+    }
+  };
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -398,6 +441,63 @@ export default function ProductWorkstationPage() {
                     className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-32 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
                     rows={1}
                   />
+                  
+                  <div className="relative flex items-center shrink-0">
+                    <button 
+                      type="button"
+                      onClick={() => setIsPopoverOpen(!isPopoverOpen)}
+                      className={`text-[12px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${
+                        unfoldipStatus === 'connected' 
+                          ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
+                          : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
+                      }`}
+                    >
+                      <Brain className="w-4 h-4 stroke-[2]" />
+                      <span>Research</span>
+                    </button>
+                    
+                    {isPopoverOpen && (
+                      <div className="absolute bottom-full right-0 mb-3 w-72 bg-white border border-[#123321]/15 rounded-xl shadow-lg overflow-hidden z-[60]">
+                        <div className="bg-[#F7F4EC] p-3 border-b border-[#123321]/10 text-left">
+                          <h4 className="text-xs font-bold text-[#123321]">External research sources</h4>
+                          <p className="text-[10px] text-[#123321]/70 font-sans mt-1">Connect external services that you already have access to.</p>
+                        </div>
+                        <div className="p-2 space-y-1 text-left">
+                          <div className="p-2 hover:bg-[#F7F4EC] rounded-lg transition-colors group">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  {unfoldipStatus === 'connected' && <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" />}
+                                  <span className="text-xs font-bold text-[#123321]">UnfoldIP</span>
+                                </div>
+                                <span className="text-[10px] text-[#123321]/60 block mt-0.5">External patent research database</span>
+                              </div>
+                              {unfoldipStatus === 'connected' ? (
+                                <button onClick={handleDisconnectUnfoldip} className="text-[10px] bg-red-50 text-red-600 px-2 py-1 rounded border border-red-200 hover:bg-red-100 transition cursor-pointer">
+                                  Disconnect
+                                </button>
+                              ) : (
+                                <button onClick={() => { setIsPopoverOpen(false); setShowAuthModal(true); }} className="text-[10px] bg-[#123321] text-white px-2 py-1 rounded border border-[#123321] hover:bg-[#1B4D31] transition cursor-pointer">
+                                  Connect
+                                </button>
+                              )}
+                            </div>
+                            {unfoldipStatus === 'connected' && (
+                              <div className="mt-2 text-[9px] font-mono text-[#10B981] bg-emerald-50 px-2 py-1 rounded border border-[#10B981]/20">
+                                Status: Connected
+                              </div>
+                            )}
+                            {unfoldipStatus === 'expired' && (
+                              <div className="mt-2 text-[9px] font-mono text-amber-600 bg-amber-50 px-2 py-1 rounded border border-amber-200">
+                                Status: Connection expired. Please reconnect.
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     onClick={handleMicClick}
                     className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mx-1 ${isRecording
@@ -570,6 +670,63 @@ export default function ProductWorkstationPage() {
                     className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-48 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
                     rows={1}
                   />
+                  
+                  <div className="relative flex items-center shrink-0 mb-1">
+                    <button 
+                      type="button"
+                      onClick={() => setIsPopoverOpen(!isPopoverOpen)}
+                      className={`text-[12px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${
+                        unfoldipStatus === 'connected' 
+                          ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
+                          : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
+                      }`}
+                    >
+                      <Brain className="w-4 h-4 stroke-[2]" />
+                      <span>Research</span>
+                    </button>
+                    
+                    {isPopoverOpen && (
+                      <div className="absolute bottom-full right-0 mb-3 w-72 bg-white border border-[#123321]/15 rounded-xl shadow-lg overflow-hidden z-[60]">
+                        <div className="bg-[#F7F4EC] p-3 border-b border-[#123321]/10 text-left">
+                          <h4 className="text-xs font-bold text-[#123321]">External research sources</h4>
+                          <p className="text-[10px] text-[#123321]/70 font-sans mt-1">Connect external services that you already have access to.</p>
+                        </div>
+                        <div className="p-2 space-y-1 text-left">
+                          <div className="p-2 hover:bg-[#F7F4EC] rounded-lg transition-colors group">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  {unfoldipStatus === 'connected' && <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" />}
+                                  <span className="text-xs font-bold text-[#123321]">UnfoldIP</span>
+                                </div>
+                                <span className="text-[10px] text-[#123321]/60 block mt-0.5">External patent research database</span>
+                              </div>
+                              {unfoldipStatus === 'connected' ? (
+                                <button onClick={handleDisconnectUnfoldip} className="text-[10px] bg-red-50 text-red-600 px-2 py-1 rounded border border-red-200 hover:bg-red-100 transition cursor-pointer">
+                                  Disconnect
+                                </button>
+                              ) : (
+                                <button onClick={() => { setIsPopoverOpen(false); setShowAuthModal(true); }} className="text-[10px] bg-[#123321] text-white px-2 py-1 rounded border border-[#123321] hover:bg-[#1B4D31] transition cursor-pointer">
+                                  Connect
+                                </button>
+                              )}
+                            </div>
+                            {unfoldipStatus === 'connected' && (
+                              <div className="mt-2 text-[9px] font-mono text-[#10B981] bg-emerald-50 px-2 py-1 rounded border border-[#10B981]/20">
+                                Status: Connected
+                              </div>
+                            )}
+                            {unfoldipStatus === 'expired' && (
+                              <div className="mt-2 text-[9px] font-mono text-amber-600 bg-amber-50 px-2 py-1 rounded border border-amber-200">
+                                Status: Connection expired. Please reconnect.
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     onClick={handleMicClick}
                     className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mb-1 mx-1 ${isRecording
@@ -660,6 +817,40 @@ export default function ProductWorkstationPage() {
         )}
 
       </div>
+      
+        {/* Auth Modal */}
+        {showAuthModal && (
+          <div className="fixed inset-0 bg-[#123321]/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#123321]/10">
+              <div className="flex items-center justify-center w-12 h-12 bg-[#F7F4EC] rounded-full mx-auto mb-4 border border-[#123321]/10 text-[#123321]">
+                <Network className="w-6 h-6 stroke-[1.5]" />
+              </div>
+              <h3 className="text-lg font-bold text-center text-[#123321] mb-2">Connect UnfoldIP</h3>
+              
+              <div className="space-y-3 text-xs text-[#123321]/80 font-sans bg-[#F7F4EC]/50 p-4 rounded-xl border border-[#123321]/5">
+                <p><strong>UnfoldIP is an external patent research service.</strong></p>
+                <p>IP-SAKTI does not provide an UnfoldIP subscription. You must have your own UnfoldIP account.</p>
+                <p>By continuing, you authorize IP-SAKTI to access UnfoldIP's patent research tools on your behalf.</p>
+                <p>Access is read-only and is limited to the capabilities provided by the UnfoldIP MCP connector. IP-SAKTI does not receive your UnfoldIP password.</p>
+              </div>
+
+              <div className="flex items-center gap-3 mt-6">
+                <button 
+                  onClick={() => setShowAuthModal(false)}
+                  className="flex-1 py-2.5 bg-white border border-[#123321]/20 text-[#123321] rounded-lg font-semibold hover:bg-gray-50 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleConnectUnfoldip}
+                  className="flex-1 py-2.5 bg-[#123321] text-white rounded-lg font-semibold hover:bg-[#1B4D31] transition shadow-sm cursor-pointer"
+                >
+                  Authorize UnfoldIP
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
     </ProtectedRoute>
   );
 }

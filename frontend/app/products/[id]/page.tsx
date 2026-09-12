@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { productApi, agentApi, chatApi, connectorsApi } from '@/lib/api';
+import { productApi, agentApi, chatApi, connectorsApi,voiceApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -215,6 +215,10 @@ export default function ProductWorkstationPage() {
         setSessions(prev => [newSess, ...prev]);
       }
 
+      if (currentSessionId === null) {
+        throw new Error("Failed to create or determine chat session");
+      }
+      
       const response = await chatApi.sendMessage(currentSessionId, text);
       const agentMsg: Message = {
         id: `agent-db-${response.agent_message.id}`,

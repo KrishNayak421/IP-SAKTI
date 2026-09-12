@@ -21,6 +21,7 @@ origins = [
     settings.CORS_ORIGINS,
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    "https://ip-sakti-omega.vercel.app"
 ]
 
 app.add_middleware(

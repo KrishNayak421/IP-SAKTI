@@ -52,12 +52,23 @@ class Product(Base):
     contains_botanical_resources = Column(Boolean, default=False)
     contains_synthetic_compounds = Column(Boolean, default=False)
     
+    manufacturer_name = Column(String, nullable=True)
+    manufacturing_date = Column(String, nullable=True)
+    shelf_life = Column(String, nullable=True)
+    batch_size = Column(String, nullable=True)
+    storage_conditions = Column(String, nullable=True)
+    target_demographics = Column(String, nullable=True)
+    adverse_effects = Column(String, nullable=True)
+    
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     user = relationship("User", back_populates="products")
     analyses = relationship("Analysis", back_populates="product", cascade="all, delete-orphan")
     chat_sessions = relationship("ChatSession", back_populates="product", cascade="all, delete-orphan")
+    compliance_risk_scans = relationship("ComplianceRiskScan", back_populates="product", cascade="all, delete-orphan")
+    compliance_roadmaps = relationship("ComplianceRoadmap", back_populates="product", cascade="all, delete-orphan")
+    ip_strategy_analyses = relationship("IPStrategyAnalysis", back_populates="product", cascade="all, delete-orphan")
 
 class Analysis(Base):
     __tablename__ = "analyses"
@@ -92,7 +103,7 @@ class ComplianceRiskScan(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
-    product = relationship("Product")
+    product = relationship("Product", back_populates="compliance_risk_scans")
 
 class ComplianceRoadmap(Base):
     __tablename__ = "compliance_roadmaps"
@@ -108,7 +119,7 @@ class ComplianceRoadmap(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
-    product = relationship("Product")
+    product = relationship("Product", back_populates="compliance_roadmaps")
     analysis = relationship("Analysis")
 
 class IPStrategyAnalysis(Base):
@@ -124,7 +135,7 @@ class IPStrategyAnalysis(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
-    product = relationship("Product")
+    product = relationship("Product", back_populates="ip_strategy_analyses")
 
 class ChatSession(Base):
     __tablename__ = "chat_sessions"

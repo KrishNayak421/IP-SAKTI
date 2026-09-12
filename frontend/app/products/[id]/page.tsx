@@ -572,7 +572,7 @@ export default function ProductWorkstationPage() {
                       </div>
                     )}
 
-                    <div className={`max-w-[85%] ${msg.sender === 'user' ? 'bg-[#123321] text-white' : 'bg-white/90 border border-[#123321]/15'} px-5 py-4 rounded-2xl shadow-sm text-[15.5px] leading-relaxed`}>
+                    <div className={`max-w-[85%] ${msg.sender === 'user' ? 'bg-[#123321] text-white' : 'bg-white/90 border border-[#123321]/15'} px-5 py-4 rounded-2xl shadow-sm text-sm leading-relaxed`}>
 
                       {/* Markdown Content */}
                       <div className={`prose prose-sm max-w-none ${msg.sender === 'user' ? 'prose-invert' : 'prose-emerald'}

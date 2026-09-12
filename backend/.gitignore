@@ -7,3 +7,4 @@ ingestion_state/
 *.pyc
 .pytest_cache
 .venv/
+tests/

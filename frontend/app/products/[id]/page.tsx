@@ -90,7 +90,7 @@ export default function ProductWorkstationPage() {
 
   const handleConnectUnfoldip = async () => {
     try {
-      const res = await connectorsApi.getConnectUrl('unfoldip');
+      const res = await connectorsApi.getConnectUrl('unfoldip', window.location.href);
       if (res.authorization_url) {
         window.location.assign(res.authorization_url);
       }
@@ -362,7 +362,7 @@ export default function ProductWorkstationPage() {
           <div className="flex-1 overflow-y-auto px-3 py-2 space-y-6">
 
             <div className="space-y-1">
-              <div className="text-xs font-semibold text-[#123321]/50 px-2 py-1 mb-1">Previous Chats</div>
+              <div className="text-sm font-semibold text-[#123321]/50 px-2 py-1 mb-1">Previous Chats</div>
               {sessions.length === 0 ? (
                 <div className="text-xs text-[#123321]/40 px-2 italic">No past chats</div>
               ) : (
@@ -370,7 +370,7 @@ export default function ProductWorkstationPage() {
                   <button
                     key={sess.id}
                     onClick={() => selectSession(sess.id)}
-                    className={`w-full text-left px-2 py-2 rounded-lg text-sm truncate flex items-center gap-2 transition ${activeSessionId === sess.id ? 'bg-[#123321]/10 text-[#123321] font-semibold' : 'hover:bg-[#123321]/5 text-[#123321]/80'}`}
+                    className={`w-full text-left px-2 py-2 rounded-lg text-[15px] truncate flex items-center gap-2 transition ${activeSessionId === sess.id ? 'bg-[#123321]/10 text-[#123321] font-semibold' : 'hover:bg-[#123321]/5 text-[#123321]/80'}`}
                   >
                     <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-50" />
                     <span>{sess.title}</span>
@@ -401,8 +401,8 @@ export default function ProductWorkstationPage() {
               <Link href="/" className="w-8 h-8 rounded-full bg-white/80 border border-[#163C27]/10 flex items-center justify-center text-[#163C27] hover:bg-white hover:text-[#10B981] hover:shadow-md transition-all backdrop-blur-sm">
                 <ArrowLeft className="w-4 h-4" />
               </Link>
-              <span className="font-mono text-[11px] font-semibold text-[#123321] tracking-wider uppercase bg-white/60 px-3 py-1.5 rounded-md backdrop-blur-md flex items-center gap-2 border border-[#123321]/5 shadow-sm">
-                IP-SAKTI // AYURVEDA IP ASSISTANT <span className="font-bold text-[#10B981] text-xs">{activeProductName}</span> {product?.is_classical ? '[CLASSICAL]' : '[PROPRIETARY]'}
+              <span className="font-mono text-[13px] font-semibold text-[#123321] tracking-wider uppercase bg-white/60 px-3 py-1.5 rounded-md backdrop-blur-md flex items-center gap-2 border border-[#123321]/5 shadow-sm">
+                IP-SAKTI // AYURVEDA IP ASSISTANT <span className="font-bold text-[#10B981] text-[14px]">{activeProductName}</span> {product?.is_classical ? '[CLASSICAL]' : '[PROPRIETARY]'}
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -446,14 +446,23 @@ export default function ProductWorkstationPage() {
                     <button 
                       type="button"
                       onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-                      className={`text-[12px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${
+                      className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${
                         unfoldipStatus === 'connected' 
                           ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
                           : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
                       }`}
                     >
-                      <Brain className="w-4 h-4 stroke-[2]" />
-                      <span>Research</span>
+                      {unfoldipStatus === 'connected' ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 stroke-[2]" />
+                          <span>UnfoldIP</span>
+                        </>
+                      ) : (
+                        <>
+                          <Brain className="w-4 h-4 stroke-[2]" />
+                          <span>Research</span>
+                        </>
+                      )}
                     </button>
                     
                     {isPopoverOpen && (
@@ -536,8 +545,8 @@ export default function ProductWorkstationPage() {
                     onClick={() => setInputPrompt("What are the specific clinical safety dossier documents required under Rule 158B?")}
                     className="flex-1 bg-white/70 backdrop-blur-md border border-[#123321]/10 rounded-xl p-4 hover:bg-white/95 hover:border-[#10B981] hover:shadow-md transition-all text-left group shadow-sm flex flex-col justify-center"
                   >
-                    <p className="text-xs font-semibold text-[#123321] group-hover:text-[#10B981] transition">Rule 158B Requirements</p>
-                    <p className="text-[10px] text-[#123321]/60 mt-1 line-clamp-2">What are the specific clinical safety dossier documents required?</p>
+                    <p className="text-[14px] font-semibold text-[#123321] group-hover:text-[#10B981] transition">Rule 158B Requirements</p>
+                    <p className="text-[13px] text-[#123321]/60 mt-1 line-clamp-2">What are the specific clinical safety dossier documents required?</p>
                   </button>
 
                   {/* Right Suggestion */}
@@ -545,8 +554,8 @@ export default function ProductWorkstationPage() {
                     onClick={() => setInputPrompt("Is this formulation excluded from patents under Section 3(p) as traditional knowledge?")}
                     className="flex-1 bg-white/70 backdrop-blur-md border border-[#123321]/10 rounded-xl p-4 hover:bg-white/95 hover:border-[#10B981] hover:shadow-md transition-all text-left group shadow-sm flex flex-col justify-center"
                   >
-                    <p className="text-xs font-semibold text-[#123321] group-hover:text-[#10B981] transition">Section 3(p) Patentability</p>
-                    <p className="text-[10px] text-[#123321]/60 mt-1 line-clamp-2">Is this formulation excluded from patents under Section 3(p)?</p>
+                    <p className="text-[14px] font-semibold text-[#123321] group-hover:text-[#10B981] transition">Section 3(p) Patentability</p>
+                    <p className="text-[13px] text-[#123321]/60 mt-1 line-clamp-2">Is this formulation excluded from patents under Section 3(p)?</p>
                   </button>
                 </div>
               </div>
@@ -563,7 +572,7 @@ export default function ProductWorkstationPage() {
                       </div>
                     )}
 
-                    <div className={`max-w-[85%] ${msg.sender === 'user' ? 'bg-[#123321] text-white' : 'bg-white/90 border border-[#123321]/15'} px-5 py-4 rounded-2xl shadow-sm text-sm leading-relaxed`}>
+                    <div className={`max-w-[85%] ${msg.sender === 'user' ? 'bg-[#123321] text-white' : 'bg-white/90 border border-[#123321]/15'} px-5 py-4 rounded-2xl shadow-sm text-[15.5px] leading-relaxed`}>
 
                       {/* Markdown Content */}
                       <div className={`prose prose-sm max-w-none ${msg.sender === 'user' ? 'prose-invert' : 'prose-emerald'}
@@ -675,14 +684,23 @@ export default function ProductWorkstationPage() {
                     <button 
                       type="button"
                       onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-                      className={`text-[12px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${
+                      className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${
                         unfoldipStatus === 'connected' 
                           ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
                           : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
                       }`}
                     >
-                      <Brain className="w-4 h-4 stroke-[2]" />
-                      <span>Research</span>
+                      {unfoldipStatus === 'connected' ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 stroke-[2]" />
+                          <span>UnfoldIP</span>
+                        </>
+                      ) : (
+                        <>
+                          <Brain className="w-4 h-4 stroke-[2]" />
+                          <span>Research</span>
+                        </>
+                      )}
                     </button>
                     
                     {isPopoverOpen && (
@@ -827,7 +845,7 @@ export default function ProductWorkstationPage() {
               </div>
               <h3 className="text-lg font-bold text-center text-[#123321] mb-2">Connect UnfoldIP</h3>
               
-              <div className="space-y-3 text-xs text-[#123321]/80 font-sans bg-[#F7F4EC]/50 p-4 rounded-xl border border-[#123321]/5">
+              <div className="space-y-3 text-[14px] text-[#123321]/80 font-sans bg-[#F7F4EC]/50 p-4 rounded-xl border border-[#123321]/5">
                 <p><strong>UnfoldIP is an external patent research service.</strong></p>
                 <p>IP-SAKTI does not provide an UnfoldIP subscription. You must have your own UnfoldIP account.</p>
                 <p>By continuing, you authorize IP-SAKTI to access UnfoldIP's patent research tools on your behalf.</p>

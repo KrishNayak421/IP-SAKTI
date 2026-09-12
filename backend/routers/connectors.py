@@ -45,7 +45,7 @@ def get_connection_status(provider: str, db: Session = Depends(get_db), current_
     if not conn:
         return {"provider": provider, "status": "not_connected", "authorized": False}
         
-    if conn.expires_at and conn.expires_at < datetime.utcnow():
+    if conn.expires_at and conn.expires_at.replace(tzinfo=None) < datetime.utcnow():
         conn.status = "expired"
         db.commit()
         return {"provider": provider, "status": "expired", "authorized": False}
@@ -53,7 +53,7 @@ def get_connection_status(provider: str, db: Session = Depends(get_db), current_
     return {"provider": provider, "status": conn.status, "authorized": conn.status == "connected"}
 
 @router.get("/{provider}/connect")
-async def connect_provider(provider: str, response: Response, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+async def connect_provider(provider: str, response: Response, return_url: str = None, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     global _DYNAMIC_CLIENT_ID
     if provider != "unfoldip":
         raise HTTPException(status_code=404, detail="Provider not supported")
@@ -85,6 +85,8 @@ async def connect_provider(provider: str, response: Response, db: Session = Depe
     # Store PKCE state in secure cookies for the callback
     response.set_cookie(key=f"oauth_state_{provider}", value=state, httponly=True, samesite="lax", max_age=600)
     response.set_cookie(key=f"oauth_verifier_{provider}", value=code_verifier, httponly=True, samesite="lax", max_age=600)
+    if return_url:
+        response.set_cookie(key=f"oauth_return_url_{provider}", value=return_url, httponly=True, samesite="lax", max_age=600)
     
     auth_url = (
         f"{UNFOLDIP_AUTHORIZE_URL}?"
@@ -112,8 +114,10 @@ async def provider_callback(
     if provider != "unfoldip":
         raise HTTPException(status_code=404, detail="Provider not supported")
         
+    return_url = request.cookies.get(f"oauth_return_url_{provider}", "http://localhost:3000/chatbot")
+    
     if error:
-        return RedirectResponse(url=f"http://localhost:3000/chatbot?connection_error={error}")
+        return RedirectResponse(url=f"{return_url}?connection_error={error}")
         
     saved_state = request.cookies.get(f"oauth_state_{provider}")
     code_verifier = request.cookies.get(f"oauth_verifier_{provider}")
@@ -174,9 +178,10 @@ async def provider_callback(
         
     db.commit()
     
-    response = RedirectResponse(url="http://localhost:3000/chatbot?connection_success=true")
+    response = RedirectResponse(url=f"{return_url}?connection_success=true")
     response.delete_cookie(f"oauth_state_{provider}")
     response.delete_cookie(f"oauth_verifier_{provider}")
+    response.delete_cookie(f"oauth_return_url_{provider}")
     return response
 
 @router.post("/{provider}/disconnect")

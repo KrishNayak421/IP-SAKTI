@@ -542,14 +542,23 @@ export default function ChatbotPage() {
                     <button 
                       type="button"
                       onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-                      className={`text-[12px] font-sans font-medium flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
+                      className={`text-[14px] font-sans font-medium flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
                         unfoldipStatus === 'connected' 
                           ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
-                          : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
+                          : 'text-[#123321]/70 hover:bg-white border border-transparent hover:border-[#123321]/10'
                       }`}
                     >
-                      <Brain className="w-4 h-4 stroke-[1.5]" />
-                      <span>Research</span>
+                      {unfoldipStatus === 'connected' ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 stroke-[1.5]" />
+                          <span>UnfoldIP</span>
+                        </>
+                      ) : (
+                        <>
+                          <Brain className="w-4 h-4 stroke-[1.5]" />
+                          <span>Research</span>
+                        </>
+                      )}
                     </button>
                     
                     {isPopoverOpen && (
@@ -754,7 +763,7 @@ export default function ChatbotPage() {
               </div>
               <h3 className="text-lg font-bold text-center text-[#123321] mb-2">Connect UnfoldIP</h3>
               
-              <div className="space-y-3 text-xs text-[#123321]/80 font-sans bg-[#F7F4EC]/50 p-4 rounded-xl border border-[#123321]/5">
+              <div className="space-y-3 text-[14px] text-[#123321]/80 font-sans bg-[#F7F4EC]/50 p-4 rounded-xl border border-[#123321]/5">
                 <p><strong>UnfoldIP is an external patent research service.</strong></p>
                 <p>IP-SAKTI does not provide an UnfoldIP subscription. You must have your own UnfoldIP account.</p>
                 <p>By continuing, you authorize IP-SAKTI to access UnfoldIP's patent research tools on your behalf.</p>

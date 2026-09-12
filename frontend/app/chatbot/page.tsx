@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import { productApi, agentApi } from '@/lib/api';
+import { productApi, agentApi, connectorsApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { 
   Plus, 
@@ -22,7 +22,9 @@ import {
   ChevronDown, 
   ChevronUp, 
   RotateCcw,
-  Sparkles
+  Sparkles,
+  Network,
+  Brain
 } from 'lucide-react';
 
 interface Message {
@@ -33,6 +35,7 @@ interface Message {
   confidence?: string;
   points?: string[];
   citations?: { title: string; ref: string; snippet: string }[];
+  quick_actions?: { label: string; url: string; type: string }[];
 }
 
 export default function ChatbotPage() {
@@ -49,13 +52,50 @@ export default function ChatbotPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [citationsExpanded, setCitationsExpanded] = useState<Record<string, boolean>>({});
   
+  const [unfoldipStatus, setUnfoldipStatus] = useState<string>('not_connected');
+  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  
   const [messages, setMessages] = useState<Message[]>([]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadAllProducts();
+    checkUnfoldipStatus();
   }, []);
+
+  const checkUnfoldipStatus = async () => {
+    try {
+      const res = await connectorsApi.getStatus('unfoldip');
+      setUnfoldipStatus(res.status);
+    } catch (e) {
+      console.error("Failed to check UnfoldIP status");
+    }
+  };
+
+  const handleConnectUnfoldip = async () => {
+    try {
+      const res = await connectorsApi.getConnectUrl('unfoldip');
+      if (res.authorization_url) {
+        window.location.assign(res.authorization_url);
+      }
+    } catch (e) {
+      alert("Failed to start connection process.");
+    }
+  };
+
+  const handleDisconnectUnfoldip = async () => {
+    try {
+      if (confirm("Disconnect UnfoldIP?\n\nIP-SAKTI will no longer use your connected UnfoldIP access.")) {
+        await connectorsApi.disconnect('unfoldip');
+        setUnfoldipStatus('disconnected');
+        setIsPopoverOpen(false);
+      }
+    } catch (e) {
+      alert("Failed to disconnect.");
+    }
+  };
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -134,7 +174,8 @@ export default function ChatbotPage() {
           title: c.source_title || 'Reference',
           ref: c.chunk_id || '',
           snippet: c.text
-        })) || []
+        })) || [],
+        quick_actions: response.quick_actions || []
       };
       setMessages((prev) => [...prev, agentMsg]);
     } catch (error) {
@@ -380,13 +421,22 @@ export default function ChatbotPage() {
 
                           {/* Bullet Points */}
                           {msg.points && msg.points.length > 0 && (
-                            <div className="space-y-2 pt-1">
-                              {msg.points.map((pt, i) => (
-                                <div key={i} className="flex items-start gap-2 text-xs font-sans text-[#123321]/85">
-                                  <CheckSquare className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
-                                  <span>{pt}</span>
-                                </div>
-                              ))}
+                            <div className="space-y-2 pt-1 border-t border-[#123321]/10">
+                              {msg.points.map((pt, i) => {
+                                const isUnfoldip = pt.includes('UnfoldIP');
+                                return (
+                                  <div key={i} className="flex items-start gap-2 text-xs font-sans text-[#123321]/85">
+                                    {isUnfoldip ? (
+                                      <Network className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
+                                    ) : (
+                                      <CheckSquare className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 stroke-[1.5]" />
+                                    )}
+                                    <span className={isUnfoldip ? "font-bold text-[#10B981]" : ""}>
+                                      {isUnfoldip ? "External source used: ✓ UnfoldIP" : pt}
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
                           )}
 
@@ -413,8 +463,15 @@ export default function ChatbotPage() {
                                       className="bg-[#F7F4EC] border border-[#123321]/12 rounded-lg p-3 text-[11px] space-y-1 font-mono"
                                     >
                                       <div className="flex items-center justify-between text-[#123321] font-bold">
-                                        <span>{cite.title}</span>
-                                        <span className="text-[10px] text-[#10B981]">{cite.ref}</span>
+                                        <div className="flex items-center gap-1.5">
+                                          {cite.ref === 'unfoldip_mcp' && <Network className="w-3 h-3 text-[#10B981]" />}
+                                          <span>{cite.title}</span>
+                                        </div>
+                                        {cite.ref !== 'unfoldip_mcp' ? (
+                                          <span className="text-[10px] text-[#10B981]">{cite.ref}</span>
+                                        ) : (
+                                          <span className="text-[10px] bg-[#10B981]/10 text-[#10B981] px-1.5 py-0.5 rounded border border-[#10B981]/20">External Source</span>
+                                        )}
                                       </div>
                                       <p className="text-[10px] text-[#123321]/70 font-sans leading-relaxed">
                                         "{cite.snippet}"
@@ -423,6 +480,27 @@ export default function ChatbotPage() {
                                   ))}
                                 </div>
                               )}
+                            </div>
+                          )}
+
+                          {/* Quick Actions (Official Resource Navigator) */}
+                          {msg.quick_actions && msg.quick_actions.length > 0 && (
+                            <div className="pt-3 border-t border-[#123321]/10 space-y-2">
+                              <span className="text-[11px] font-mono font-bold text-[#123321] block tracking-wider">
+                                OFFICIAL QUICK ACTIONS
+                              </span>
+                              <div className="flex flex-wrap gap-2">
+                                {msg.quick_actions.map((action, idx) => (
+                                  <button
+                                    key={idx}
+                                    onClick={() => window.open(action.url, '_blank')}
+                                    className="bg-white border border-[#10B981]/40 text-[#123321] px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-[#10B981]/10 hover:border-[#10B981] transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5 text-[#10B981] stroke-[2]" />
+                                    <span>{action.label}</span>
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           )}
 
@@ -448,21 +526,105 @@ export default function ChatbotPage() {
 
             {/* Docked Regulatory Prompt Bar */}
             <div className="p-4 bg-[#F7F4EC]/95 border-t border-[#123321]/10 backdrop-blur-md sticky bottom-0 z-20 mt-auto rounded-xl shadow-xs">
-              <form onSubmit={handleSendPrompt} className="bg-white border border-[#123321]/20 rounded-xl px-4 py-2.5 flex items-center justify-between shadow-xs focus-within:border-[#123321] transition">
+              
+              <form onSubmit={handleSendPrompt} className="bg-white border border-[#123321]/20 rounded-xl pl-4 pr-2 py-2 flex items-center justify-between shadow-xs focus-within:border-[#123321] transition relative">
                 <input
                   type="text"
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}
                   placeholder="Ask a regulatory or IP question (e.g. Can this formulation be patented under Section 3(p)?)..."
-                  className="bg-transparent text-xs font-mono text-[#123321] placeholder-[#123321]/40 focus:outline-none flex-1 px-1"
+                  className="bg-transparent text-xs font-mono text-[#123321] placeholder-[#123321]/40 focus:outline-none flex-1 min-w-0"
                 />
-                <button
-                  type="submit"
-                  disabled={!inputPrompt.trim() || isProcessing}
-                  className="w-7 h-7 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 cursor-pointer shrink-0 ml-2"
-                >
-                  <SendHorizontal className="w-3.5 h-3.5 stroke-[1.5]" />
-                </button>
+                
+                <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                  {/* External Sources Control */}
+                  <div className="relative">
+                    <button 
+                      type="button"
+                      onClick={() => setIsPopoverOpen(!isPopoverOpen)}
+                      className={`text-[14px] font-sans font-medium flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
+                        unfoldipStatus === 'connected' 
+                          ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
+                          : 'text-[#123321]/70 hover:bg-white border border-transparent hover:border-[#123321]/10'
+                      }`}
+                    >
+                      {unfoldipStatus === 'connected' ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 stroke-[1.5]" />
+                          <span>UnfoldIP</span>
+                        </>
+                      ) : (
+                        <>
+                          <Brain className="w-4 h-4 stroke-[1.5]" />
+                          <span>Research</span>
+                        </>
+                      )}
+                    </button>
+                    
+                    {isPopoverOpen && (
+                      <div className="absolute bottom-full right-0 mb-3 w-72 bg-white border border-[#123321]/15 rounded-xl shadow-lg overflow-hidden z-50">
+                        <div className="bg-[#F7F4EC] p-3 border-b border-[#123321]/10 text-left">
+                          <h4 className="text-xs font-bold text-[#123321]">External research sources</h4>
+                          <p className="text-[10px] text-[#123321]/70 font-sans mt-1">Connect external services that you already have access to. IP-SAKTI will only use a connected source after you authorize access.</p>
+                        </div>
+                        <div className="p-2 space-y-1 text-left">
+                          {/* UnfoldIP row */}
+                          <div className="p-2 hover:bg-[#F7F4EC] rounded-lg transition-colors group">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  {unfoldipStatus === 'connected' && <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" />}
+                                  <span className="text-xs font-bold text-[#123321]">UnfoldIP</span>
+                                </div>
+                                <span className="text-[10px] text-[#123321]/60 block mt-0.5">External patent research database</span>
+                              </div>
+                              {unfoldipStatus === 'connected' ? (
+                                <button onClick={handleDisconnectUnfoldip} className="text-[10px] bg-red-50 text-red-600 px-2 py-1 rounded border border-red-200 hover:bg-red-100 transition cursor-pointer">
+                                  Disconnect
+                                </button>
+                              ) : (
+                                <button onClick={() => { setIsPopoverOpen(false); setShowAuthModal(true); }} className="text-[10px] bg-[#123321] text-white px-2 py-1 rounded border border-[#123321] hover:bg-[#1B4D31] transition cursor-pointer">
+                                  Connect
+                                </button>
+                              )}
+                            </div>
+                            {unfoldipStatus === 'connected' && (
+                              <div className="mt-2 text-[9px] font-mono text-[#10B981] bg-emerald-50 px-2 py-1 rounded border border-[#10B981]/20">
+                                Status: Connected
+                              </div>
+                            )}
+                            {unfoldipStatus === 'expired' && (
+                              <div className="mt-2 text-[9px] font-mono text-amber-600 bg-amber-50 px-2 py-1 rounded border border-amber-200">
+                                Status: Connection expired. Please reconnect.
+                              </div>
+                            )}
+                          </div>
+                          
+                          {/* Lens row (Disabled) */}
+                          <div className="p-2 opacity-50">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <span className="text-xs font-bold text-[#123321]">Lens</span>
+                                <span className="text-[10px] text-[#123321]/60 block mt-0.5">Patent research database</span>
+                              </div>
+                              <span className="text-[9px] bg-gray-100 text-gray-500 px-2 py-1 rounded border border-gray-200 font-mono">
+                                Coming soon
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={!inputPrompt.trim() || isProcessing}
+                    className="w-8 h-8 rounded-full bg-[#123321] text-white flex items-center justify-center hover:bg-[#1B4D31] transition disabled:opacity-40 cursor-pointer shrink-0"
+                  >
+                    <SendHorizontal className="w-3.5 h-3.5 stroke-[1.5] -ml-0.5" />
+                  </button>
+                </div>
               </form>
               <p className="text-[10px] text-center text-[#123321]/50 font-mono mt-2">
                 Press Enter to send. Shift + Enter for new line. | AI Informational Assessment • Not Legal Advice.
@@ -591,6 +753,40 @@ export default function ChatbotPage() {
           </aside>
 
         </div>
+
+        {/* Auth Modal */}
+        {showAuthModal && (
+          <div className="fixed inset-0 bg-[#123321]/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#123321]/10">
+              <div className="flex items-center justify-center w-12 h-12 bg-[#F7F4EC] rounded-full mx-auto mb-4 border border-[#123321]/10 text-[#123321]">
+                <Network className="w-6 h-6 stroke-[1.5]" />
+              </div>
+              <h3 className="text-lg font-bold text-center text-[#123321] mb-2">Connect UnfoldIP</h3>
+              
+              <div className="space-y-3 text-[14px] text-[#123321]/80 font-sans bg-[#F7F4EC]/50 p-4 rounded-xl border border-[#123321]/5">
+                <p><strong>UnfoldIP is an external patent research service.</strong></p>
+                <p>IP-SAKTI does not provide an UnfoldIP subscription. You must have your own UnfoldIP account.</p>
+                <p>By continuing, you authorize IP-SAKTI to access UnfoldIP's patent research tools on your behalf.</p>
+                <p>Access is read-only and is limited to the capabilities provided by the UnfoldIP MCP connector. IP-SAKTI does not receive your UnfoldIP password.</p>
+              </div>
+
+              <div className="flex items-center gap-3 mt-6">
+                <button 
+                  onClick={() => setShowAuthModal(false)}
+                  className="flex-1 py-2.5 bg-white border border-[#123321]/20 text-[#123321] rounded-lg font-semibold hover:bg-gray-50 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleConnectUnfoldip}
+                  className="flex-1 py-2.5 bg-[#123321] text-white rounded-lg font-semibold hover:bg-[#1B4D31] transition shadow-sm cursor-pointer"
+                >
+                  Authorize UnfoldIP
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
       </div>
     </ProtectedRoute>

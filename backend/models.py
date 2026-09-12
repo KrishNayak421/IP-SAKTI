@@ -15,6 +15,24 @@ class User(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     products = relationship("Product", back_populates="user", cascade="all, delete-orphan")
+    external_connections = relationship("ExternalConnection", back_populates="user", cascade="all, delete-orphan")
+
+class ExternalConnection(Base):
+    __tablename__ = "external_connections"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    provider = Column(String, index=True, nullable=False)
+    status = Column(String, default="disconnected", nullable=False)
+    access_token = Column(String, nullable=True)
+    refresh_token = Column(String, nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    scopes = Column(JSON, nullable=True)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    user = relationship("User", back_populates="external_connections")
 
 class Product(Base):
     __tablename__ = "products"

@@ -14,6 +14,9 @@ class RAGState(TypedDict):
     relevant_domains: List[str]
     
     # Retrieval
+    dense_documents: Optional[List[Dict[str, Any]]]
+    sparse_documents: Optional[List[Dict[str, Any]]]
+    fused_documents: Optional[List[Dict[str, Any]]]
     candidate_documents: List[Dict[str, Any]]
     reranked_documents: List[Dict[str, Any]]
     

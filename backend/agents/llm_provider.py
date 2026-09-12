@@ -14,8 +14,8 @@ class LLMProvider:
         
     async def generate_structured(self, prompt: str) -> dict:
         """Generate structured JSON output from the LLM."""
-        # Default to Gemini 2.5 Flash Lite or configured model to prevent credit limits
-        model_to_use = os.getenv("LLM_STRUCTURED_MODEL", self.model)
+        # Use a highly reliable model for JSON generation
+        model_to_use = "openai/gpt-4o-mini"
         
         for attempt in range(3):
             try:

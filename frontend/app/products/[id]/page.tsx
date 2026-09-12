@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { productApi, agentApi, chatApi, connectorsApi } from '@/lib/api';
+import { productApi, agentApi, chatApi, connectorsApi, voiceApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -24,7 +24,10 @@ import {
   Sparkles,
   Network,
   Brain,
-  CheckCircle2
+  CheckCircle2,
+  Pencil,
+  Trash2,
+  Check
 } from 'lucide-react';
 
 interface Message {
@@ -46,6 +49,13 @@ export default function ProductWorkstationPage() {
   // Chat State
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
+
+  // Chat Session Rename / Delete State
+  const [editingSessionId, setEditingSessionId] = useState<number | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const [deletingSessionId, setDeletingSessionId] = useState<number | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   const [unfoldipStatus, setUnfoldipStatus] = useState<string>('not_connected');
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
@@ -182,7 +192,56 @@ export default function ProductWorkstationPage() {
   const handleNewChat = () => {
     setActiveSessionId(null);
     setMessages([]);
+    setEditingSessionId(null);
+    setDeletingSessionId(null);
     setTimeout(() => inputRef.current?.focus(), 100);
+  };
+
+  const handleStartRename = (sess: any, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setEditingSessionId(sess.id);
+    setEditingTitle(sess.title);
+    setDeletingSessionId(null);
+    setTimeout(() => renameInputRef.current?.focus(), 50);
+  };
+
+  const handleSaveRename = async (sessionId: number, e?: React.FormEvent | React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const trimmed = editingTitle.trim();
+    if (!trimmed) return;
+    try {
+      const updated = await chatApi.updateSession(sessionId, trimmed);
+      setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, title: updated.title } : s));
+      setEditingSessionId(null);
+      setEditingTitle('');
+    } catch (err: any) {
+      console.error("Failed to rename session", err);
+      alert(err.message || "Failed to rename chat");
+    }
+  };
+
+  const handleCancelRename = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setEditingSessionId(null);
+    setEditingTitle('');
+  };
+
+  const handleDeleteSession = async (sessionId: number, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setIsDeleting(true);
+    try {
+      await chatApi.deleteSession(sessionId);
+      setSessions(prev => prev.filter(s => s.id !== sessionId));
+      if (activeSessionId === sessionId) {
+        handleNewChat();
+      }
+      setDeletingSessionId(null);
+    } catch (err: any) {
+      console.error("Failed to delete session", err);
+      alert(err.message || "Failed to delete chat");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const handleSendPrompt = async (e?: React.FormEvent) => {
@@ -204,8 +263,8 @@ export default function ProductWorkstationPage() {
     setIsProcessing(true);
 
     try {
-      let currentSessionId = activeSessionId;
-      if (!currentSessionId) {
+      let currentSessionId: number;
+      if (!activeSessionId) {
         // Create a new session
         const title = text.slice(0, 30) + (text.length > 30 ? "..." : "");
         const newSess = await chatApi.createSession(productId, title);
@@ -213,6 +272,8 @@ export default function ProductWorkstationPage() {
         setActiveSessionId(newSess.id);
         // Add to session list locally
         setSessions(prev => [newSess, ...prev]);
+      } else {
+        currentSessionId = activeSessionId;
       }
 
       const response = await chatApi.sendMessage(currentSessionId, text);
@@ -338,6 +399,7 @@ export default function ProductWorkstationPage() {
   }
 
   const activeProductName = product?.name || 'Triphala Churna';
+  const activeSession = sessions.find(s => s.id === activeSessionId);
 
   return (
     <ProtectedRoute>
@@ -366,16 +428,92 @@ export default function ProductWorkstationPage() {
               {sessions.length === 0 ? (
                 <div className="text-xs text-[#123321]/40 px-2 italic">No past chats</div>
               ) : (
-                sessions.map(sess => (
-                  <button
-                    key={sess.id}
-                    onClick={() => selectSession(sess.id)}
-                    className={`w-full text-left px-2 py-2 rounded-lg text-[15px] truncate flex items-center gap-2 transition ${activeSessionId === sess.id ? 'bg-[#123321]/10 text-[#123321] font-semibold' : 'hover:bg-[#123321]/5 text-[#123321]/80'}`}
-                  >
-                    <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-50" />
-                    <span>{sess.title}</span>
-                  </button>
-                ))
+                sessions.map(sess => {
+                  if (editingSessionId === sess.id) {
+                    return (
+                      <div
+                        key={sess.id}
+                        className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-white border border-[#10B981] shadow-xs"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 shrink-0 text-[#10B981]" />
+                        <input
+                          ref={renameInputRef}
+                          type="text"
+                          value={editingTitle}
+                          onChange={(e) => setEditingTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveRename(sess.id);
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              handleCancelRename();
+                            }
+                          }}
+                          autoFocus
+                          className="flex-1 min-w-0 bg-transparent text-[13px] text-[#123321] font-medium outline-none py-0.5 px-1 border-b border-[#123321]/20 focus:border-[#10B981]"
+                        />
+                        <button
+                          type="button"
+                          onClick={(e) => handleSaveRename(sess.id, e)}
+                          title="Save title"
+                          className="p-1 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 rounded transition cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleCancelRename(e)}
+                          title="Cancel"
+                          className="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded transition cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={sess.id}
+                      onClick={() => selectSession(sess.id)}
+                      className={`group w-full text-left px-2.5 py-2 rounded-lg text-[14px] flex items-center justify-between gap-2 transition cursor-pointer ${
+                        activeSessionId === sess.id
+                          ? 'bg-[#123321]/10 text-[#123321] font-semibold'
+                          : 'hover:bg-[#123321]/5 text-[#123321]/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-50 group-hover:opacity-75" />
+                        <span className="truncate">{sess.title}</span>
+                      </div>
+                      <div className={`items-center gap-1 shrink-0 ${
+                        activeSessionId === sess.id ? 'flex' : 'hidden group-hover:flex'
+                      }`}>
+                        <button
+                          type="button"
+                          onClick={(e) => handleStartRename(sess, e)}
+                          title="Rename chat"
+                          className="p-1 rounded text-[#123321]/50 hover:text-[#123321] hover:bg-[#123321]/10 transition cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeletingSessionId(sess.id);
+                          }}
+                          title="Delete chat"
+                          className="p-1 rounded text-[#123321]/50 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
 
@@ -420,6 +558,80 @@ export default function ProductWorkstationPage() {
               </Link>
             </div>
           </header>
+
+          {/* Active Session Status Bar */}
+          {activeSession && (
+            <div className="w-full shrink-0 border-b border-[#123321]/08 bg-[#F7F4EC]/80 backdrop-blur-md px-6 py-2 flex items-center justify-between z-10">
+              <div className="flex items-center gap-2 min-w-0 flex-1 mr-4">
+                <MessageSquare className="w-4 h-4 text-[#10B981] shrink-0" />
+                {editingSessionId === activeSession.id ? (
+                  <div className="flex items-center gap-1.5 flex-1 max-w-md">
+                    <input
+                      type="text"
+                      value={editingTitle}
+                      onChange={(e) => setEditingTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSaveRename(activeSession.id);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          handleCancelRename();
+                        }
+                      }}
+                      autoFocus
+                      className="flex-1 bg-white text-xs text-[#123321] font-semibold px-2 py-1 rounded border border-[#10B981] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => handleSaveRename(activeSession.id, e)}
+                      className="p-1 text-emerald-700 hover:text-emerald-900 bg-white border border-[#10B981]/30 rounded cursor-pointer"
+                      title="Save"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleCancelRename(e)}
+                      className="p-1 text-gray-500 hover:text-gray-700 bg-white border border-gray-200 rounded cursor-pointer"
+                      title="Cancel"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs font-semibold text-[#123321] truncate font-sans">
+                    {activeSession.title}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {editingSessionId !== activeSession.id && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleStartRename(activeSession, e)}
+                    className="px-2.5 py-1 rounded-md text-[11px] font-medium text-[#123321]/70 hover:text-[#123321] hover:bg-white/80 border border-transparent hover:border-[#123321]/10 flex items-center gap-1 transition cursor-pointer"
+                    title="Rename this conversation"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Rename</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeletingSessionId(activeSession.id);
+                  }}
+                  className="px-2.5 py-1 rounded-md text-[11px] font-medium text-red-600/80 hover:text-red-700 hover:bg-red-50 border border-transparent hover:border-red-200 flex items-center gap-1 transition cursor-pointer"
+                  title="Delete this conversation"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Delete</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="flex-1 flex flex-col items-center w-full max-w-4xl mx-auto h-full px-4 pt-6 pb-4 overflow-hidden">
 
@@ -864,6 +1076,61 @@ export default function ProductWorkstationPage() {
                   className="flex-1 py-2.5 bg-[#123321] text-white rounded-lg font-semibold hover:bg-[#1B4D31] transition shadow-sm cursor-pointer"
                 >
                   Authorize UnfoldIP
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Delete Chat Confirmation Modal */}
+        {deletingSessionId !== null && (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-fadeIn"
+            onClick={() => {
+              if (!isDeleting) setDeletingSessionId(null);
+            }}
+          >
+            <div
+              className="bg-white rounded-2xl border border-[#123321]/15 p-6 max-w-md w-full shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3 text-red-600">
+                <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#14281D]">Delete Chat Session?</h3>
+                  <p className="text-xs text-[#637365]">This action cannot be undone.</p>
+                </div>
+              </div>
+
+              <p className="text-sm text-[#14281D]/80 leading-relaxed">
+                Are you sure you want to delete <span className="font-semibold text-[#123321]">"{sessions.find(s => s.id === deletingSessionId)?.title || 'this chat'}"</span>? All messages and citations in this conversation will be permanently removed.
+              </p>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setDeletingSessionId(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#123321] hover:bg-[#123321]/5 border border-[#123321]/15 transition disabled:opacity-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => handleDeleteSession(deletingSessionId)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-red-600 hover:bg-red-700 shadow-sm transition disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                >
+                  {isDeleting ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Deleting...</span>
+                    </>
+                  ) : (
+                    <span>Delete Chat</span>
+                  )}
                 </button>
               </div>
             </div>

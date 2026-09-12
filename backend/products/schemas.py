@@ -17,6 +17,14 @@ class ProductBase(BaseModel):
     classical_source: Optional[str] = None
     contains_botanical_resources: Optional[bool] = False
     contains_synthetic_compounds: Optional[bool] = False
+    
+    manufacturer_name: Optional[str] = None
+    manufacturing_date: Optional[str] = None
+    shelf_life: Optional[str] = None
+    batch_size: Optional[str] = None
+    storage_conditions: Optional[str] = None
+    target_demographics: Optional[str] = None
+    adverse_effects: Optional[str] = None
 
 class ProductCreate(ProductBase):
     pass

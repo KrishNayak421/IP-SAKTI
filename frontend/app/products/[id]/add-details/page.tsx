@@ -1,16 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { motion } from 'framer-motion';
-import { 
-  ArrowLeft, 
-  Sparkles, 
+import {
+  ArrowLeft,
+  Sparkles,
   ClipboardList,
   AlertCircle
 } from 'lucide-react';
 import Link from 'next/link';
+import { productApi } from '@/lib/api';
 
 export default function AddDetailsPage() {
   const router = useRouter();
@@ -37,19 +38,22 @@ export default function AddDetailsPage() {
     e.preventDefault();
     setLoading(true);
 
-    // Simulate a brief loading sequence
-    setTimeout(() => {
-      setLoading(false);
-      // Route to chatbot screen on submit (the product workstation page)
+    try {
+      await productApi.update(productId, formData);
       router.push(`/products/${productId}`);
-    }, 800);
+    } catch (error: any) {
+      console.error(error);
+      alert(error.message || 'Failed to update product details');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <ProtectedRoute>
       <div className="min-h-screen cyber-canvas-bg flex flex-col py-8 text-[#14281D] overflow-x-hidden">
         <div className="max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8">
-          
+
           {/* Top Bar Navigation */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <Link
@@ -79,7 +83,7 @@ export default function AddDetailsPage() {
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-6 pb-12">
-            
+
             {/* Section 1: Manufacturing Details */}
             <div className="glass-panel-elevated rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
               <div className="flex items-center space-x-4 border-b border-[#163C27]/10 pb-4">
@@ -108,7 +112,7 @@ export default function AddDetailsPage() {
                     placeholder="e.g. Herbals & Co."
                   />
                 </div>
-                
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-widest text-[#14281D] mb-2">

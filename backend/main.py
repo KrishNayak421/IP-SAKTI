@@ -1,3 +1,4 @@
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base
@@ -15,7 +16,12 @@ from auth.config import settings
 # Create all tables (useful if Alembic is not being used immediately)
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="IP-SAKTI Sahayak API")
+app = FastAPI(
+    openapi_url="/openapi.json",
+    docs_url="/docs",
+    root_path="/api",
+    title="IP-SAKTI Sahayak"
+)
 
 origins = [
     settings.CORS_ORIGINS,
@@ -47,3 +53,10 @@ app.include_router(chat_router)
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+@app.get("/docs", include_in_schema=False)
+async def custom_swagger_ui():
+    return get_swagger_ui_html(
+        openapi_url="/api/openapi.json",
+        title="IP-SAKTI API Docs",
+    )

@@ -11,8 +11,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated && pathname !== "/login") {
-      router.push("/login");
+    if (!isLoading && !isAuthenticated && pathname !== "/") {
+      router.push("/");
     }
   }, [isLoading, isAuthenticated, router, pathname]);
 

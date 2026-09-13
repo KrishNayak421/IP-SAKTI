@@ -1,8 +1,8 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_URL || 'http://localhost:8000';
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_url || '/api';
 
 export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const url = `${API_URL}${endpoint}`;
-  
+
   const defaultOptions: RequestInit = {
     credentials: 'include',
     headers: {
@@ -12,7 +12,7 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   };
 
   const response = await fetch(url, { ...defaultOptions, ...options });
-  
+
   if (!response.ok) {
     let errorMessage = 'An error occurred';
     try {
@@ -23,11 +23,11 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
     }
     throw new Error(errorMessage);
   }
-  
+
   if (response.status === 204) {
     return null;
   }
-  
+
   return response.json();
 }
 
@@ -37,19 +37,19 @@ export const productApi = {
   get: (id: number) => fetchAPI(`/products/${id}`, { method: 'GET' }),
   update: (id: number, data: any) => fetchAPI(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: (id: number) => fetchAPI(`/products/${id}`, { method: 'DELETE' }),
-  
+
   analyze: (id: number) => fetchAPI(`/products/${id}/analyze`, { method: 'POST' }),
   getAnalyses: (id: number) => fetchAPI(`/products/${id}/analyses`, { method: 'GET' }),
   getAnalysis: (analysisId: number) => fetchAPI(`/products/analyses/${analysisId}`, { method: 'GET' }),
-  
+
   getIPStrategy: (id: number) => fetchAPI(`/products/${id}/ip-strategy`, { method: 'GET' }),
   generateIPStrategy: (id: number, force: boolean = false) => fetchAPI(`/products/${id}/ip-strategy?force=${force}`, { method: 'POST' }),
 };
 
 export const regulatoryApi = {
-  query: (productId: number, question: string, language: string = "en") => fetchAPI('/regulatory/query', { 
-    method: 'POST', 
-    body: JSON.stringify({ product_id: productId, question, language }) 
+  query: (productId: number, question: string, language: string = "en") => fetchAPI('/regulatory/query', {
+    method: 'POST',
+    body: JSON.stringify({ product_id: productId, question, language })
   }),
   generateRoadmap: (productId: number) => fetchAPI('/regulatory/roadmap', {
     method: 'POST',
@@ -172,7 +172,7 @@ export interface ChatConnector {
 }
 
 export const agentApi = {
-  query: (query: string, jurisdiction: string = "india") => fetchAPI('/api/v1/agent/query', {
+  query: (query: string, jurisdiction: string = "india") => fetchAPI('/v1/agent/query', {
     method: 'POST',
     body: JSON.stringify({ query, jurisdiction })
   }),
@@ -191,25 +191,27 @@ export const agentApi = {
       }));
     }
     return streamSSE('/api/v1/agent/query/stream', body, callbacks, signal);
+  queryStream: (query: string, callbacks: StreamCallbacks, jurisdiction: string = "india", signal?: AbortSignal) => {
+    return streamSSE('/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
   }
-};
+}};
 
 
 export const chatApi = {
-  getSessions: (productId: number) => fetchAPI(`/api/v1/chat/sessions/${productId}`, { method: 'GET' }),
-  createSession: (productId: number, title: string) => fetchAPI(`/api/v1/chat/sessions/${productId}`, {
+  getSessions: (productId: number) => fetchAPI(`/v1/chat/sessions/${productId}`, { method: 'GET' }),
+  createSession: (productId: number, title: string) => fetchAPI(`/v1/chat/sessions/${productId}`, {
     method: 'POST',
     body: JSON.stringify({ title })
   }),
-  updateSession: (sessionId: number, title: string) => fetchAPI(`/api/v1/chat/sessions/${sessionId}`, {
+  updateSession: (sessionId: number, title: string) => fetchAPI(`/v1/chat/sessions/${sessionId}`, {
     method: 'PATCH',
     body: JSON.stringify({ title })
   }),
-  deleteSession: (sessionId: number) => fetchAPI(`/api/v1/chat/sessions/${sessionId}`, {
+  deleteSession: (sessionId: number) => fetchAPI(`/v1/chat/sessions/${sessionId}`, {
     method: 'DELETE'
   }),
-  getMessages: (sessionId: number) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/messages`, { method: 'GET' }),
-  sendMessage: (sessionId: number, text: string) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/message`, {
+  getMessages: (sessionId: number) => fetchAPI(`/v1/chat/sessions/${sessionId}/messages`, { method: 'GET' }),
+  sendMessage: (sessionId: number, text: string) => fetchAPI(`/v1/chat/sessions/${sessionId}/message`, {
     method: 'POST',
     body: JSON.stringify({ text })
   }),
@@ -236,26 +238,26 @@ export const voiceApi = {
     const formData = new FormData();
     formData.append('audio', audioBlob, 'audio.webm');
     formData.append('language', language);
-    
+
     const url = `${API_URL}/voice/transcribe`;
     const response = await fetch(url, {
       method: 'POST',
       body: formData,
     });
-    
+
     if (!response.ok) {
       throw new Error('Failed to transcribe audio');
     }
-    
+
     return response.json();
   }
 };
 
 export const connectorsApi = {
-  getStatus: (provider: string) => fetchAPI(`/api/v1/connectors/${provider}/status`, { method: 'GET' }),
-  disconnect: (provider: string) => fetchAPI(`/api/v1/connectors/${provider}/disconnect`, { method: 'POST' }),
+  getStatus: (provider: string) => fetchAPI(`/v1/connectors/${provider}/status`, { method: 'GET' }),
+  disconnect: (provider: string) => fetchAPI(`/v1/connectors/${provider}/disconnect`, { method: 'POST' }),
   getConnectUrl: (provider: string, returnUrl?: string) => {
-    let url = `/api/v1/connectors/${provider}/connect`;
+    let url = `/v1/connectors/${provider}/connect`;
     if (returnUrl) {
       url += `?return_url=${encodeURIComponent(returnUrl)}`;
     }

@@ -11,7 +11,7 @@ from agents.orchestrator import Orchestrator
 from agents.context import AgentQueryRequest, ConnectorSpec
 from typing import Optional, List
 
-router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
+router = APIRouter(prefix="/v1/chat", tags=["chat"])
 orchestrator = Orchestrator()
 
 class ChatSessionCreate(BaseModel):

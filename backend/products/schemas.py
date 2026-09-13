@@ -1,10 +1,24 @@
-from pydantic import BaseModel
-from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, ConfigDict
+from typing import Optional, List, Dict, Any, Union
 from datetime import datetime
 
 #
 # Product Schemas
 #
+class ClaimDetail(BaseModel):
+    claim_text: Optional[str] = None
+    claim_type: Optional[str] = None
+    model_config = ConfigDict(extra="allow")
+
+class IngredientDetail(BaseModel):
+    ingredient_name: Optional[str] = None
+    botanical_name: Optional[str] = None
+    plant_part: Optional[str] = None
+    ingredient_form: Optional[str] = None
+    quantity: Optional[str] = None
+    unit: Optional[str] = None
+    model_config = ConfigDict(extra="allow")
+
 class ProductBase(BaseModel):
     name: str
     description: str
@@ -55,8 +69,7 @@ class ProductResponse(ProductBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 #
 # Analysis Schemas
@@ -76,5 +89,4 @@ class AnalysisResponse(AnalysisBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

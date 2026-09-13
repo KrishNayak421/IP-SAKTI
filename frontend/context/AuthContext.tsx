@@ -37,12 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userData = await response.json();
         setUser(userData);
       } else {
-        // Fallback demo user for instant control room exploration
-        setUser({ id: 1, email: "officer@ayuaahar.gov.in", name: "Dr. Ananya Sharma (AYUSH Regulatory Officer)", picture: null });
+        setUser(null);
       }
     } catch (error) {
-      // Fallback demo user if backend offline
-      setUser({ id: 1, email: "officer@ayuaahar.gov.in", name: "Dr. Ananya Sharma (AYUSH Regulatory Officer)", picture: null });
+      setUser(null);
     } finally {
       setIsLoading(false);
     }
@@ -59,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         credentials: "include",
       });
       setUser(null);
-      router.push("/login");
+      router.push("/");
     } catch (error) {
       console.error("Failed to log out", error);
     }

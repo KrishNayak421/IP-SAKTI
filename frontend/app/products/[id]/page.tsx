@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { productApi, agentApi, chatApi, connectorsApi, voiceApi, ChatConnector } from '@/lib/api';
 import ProductDossier from '@/components/ProductDossier';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { useAuth } from '@/context/AuthContext';
 import ReactMarkdown from 'react-markdown';
 import {
   Plus,
@@ -42,8 +43,21 @@ interface Message {
 }
 
 export default function ProductWorkstationPage() {
+  const { user } = useAuth();
   const params = useParams();
   const productId = Number(params.id);
+
+  const getGreetingName = () => {
+    if (!user?.name?.trim()) {
+      return user?.email ? user.email.split('@')[0] : '';
+    }
+    const parts = user.name.trim().split(/\s+/);
+    if (['dr.', 'dr', 'mr.', 'mr', 'ms.', 'ms', 'mrs.', 'mrs', 'prof.', 'prof'].includes(parts[0].toLowerCase()) && parts.length > 1) {
+      return `${parts[0]} ${parts[1]}`;
+    }
+    return parts[0];
+  };
+  const displayName = getGreetingName();
 
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -831,7 +845,7 @@ export default function ProductWorkstationPage() {
             ) : messages.length === 0 ? (
               <div className="flex-1 w-full flex flex-col items-center justify-center -mt-10">
                 <h2 className="text-3xl font-serif text-[#123321] mb-8 tracking-tight">
-                  How can I help, Pratham?
+                  How can I help{displayName ? `, ${displayName}` : ''}?
                 </h2>
 
                 {/* Search / Input Box - Empty State */}

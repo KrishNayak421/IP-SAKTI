@@ -23,3 +23,7 @@ pydantic-settings
 
 # --- External Connectors ---
 mcp
+
+# --- Caching & Performance ---
+redis
+upstash-redis

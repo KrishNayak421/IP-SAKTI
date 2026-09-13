@@ -60,11 +60,118 @@ export const regulatoryApi = {
   }),
 };
 
+export interface StreamCallbacks {
+  onStatus?: (message: string) => void;
+  onToken?: (token: string) => void;
+  onMeta?: (meta: {
+    citations?: any[];
+    confidence?: any;
+    agents_used?: string[];
+    quick_actions?: any[];
+  }) => void;
+  onUserMessage?: (userMsg: { id: number; created_at?: string }) => void;
+  onDone?: (data: any) => void;
+  onError?: (error: Error) => void;
+}
+
+export async function streamSSE(
+  endpoint: string,
+  body: any,
+  callbacks: StreamCallbacks,
+  signal?: AbortSignal
+) {
+  const url = `${API_URL}${endpoint}`;
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify(body),
+      signal,
+    });
+
+    if (!response.ok) {
+      let errorMessage = 'An error occurred while connecting to the stream.';
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch (e) {
+        // Ignore JSON parse error
+      }
+      throw new Error(errorMessage);
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new Error('ReadableStream not supported by browser');
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop() || '';
+
+      for (const part of parts) {
+        const lines = part.split('\n');
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const rawJson = line.slice(6).trim();
+            if (!rawJson) continue;
+            try {
+              const event = JSON.parse(rawJson);
+              switch (event.type) {
+                case 'status':
+                  callbacks.onStatus?.(event.message || '');
+                  break;
+                case 'token':
+                  callbacks.onToken?.(event.content || '');
+                  break;
+                case 'meta':
+                  callbacks.onMeta?.(event);
+                  break;
+                case 'user_message':
+                  callbacks.onUserMessage?.(event);
+                  break;
+                case 'done':
+                  callbacks.onDone?.(event);
+                  break;
+                case 'error':
+                  callbacks.onError?.(new Error(event.message || 'Stream error occurred'));
+                  break;
+              }
+            } catch (err) {
+              console.error('[SSE] Failed to parse JSON event:', rawJson, err);
+            }
+          }
+        }
+      }
+    }
+  } catch (err: any) {
+    if (err.name === 'AbortError') {
+      console.log('[SSE] Stream aborted by user');
+      return;
+    }
+    callbacks.onError?.(err);
+    throw err;
+  }
+}
+
 export const agentApi = {
   query: (query: string, jurisdiction: string = "india") => fetchAPI('/api/v1/agent/query', {
     method: 'POST',
     body: JSON.stringify({ query, jurisdiction })
   }),
+  queryStream: (query: string, callbacks: StreamCallbacks, jurisdiction: string = "india", signal?: AbortSignal) => {
+    return streamSSE('/api/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
+  }
 };
 
 export const chatApi = {
@@ -84,8 +191,11 @@ export const chatApi = {
   sendMessage: (sessionId: number, text: string) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/message`, {
     method: 'POST',
     body: JSON.stringify({ text })
-  })
-}
+  }),
+  sendMessageStream: (sessionId: number, text: string, callbacks: StreamCallbacks, signal?: AbortSignal) => {
+    return streamSSE(`/api/v1/chat/sessions/${sessionId}/message/stream`, { text }, callbacks, signal);
+  }
+};
 
 export const voiceApi = {
   transcribe: async (audioBlob: Blob, language: string = "hi") => {

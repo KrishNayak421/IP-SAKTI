@@ -3,6 +3,7 @@ import uuid
 import re
 import json
 import os
+from typing import AsyncGenerator, Dict, Any, List, Optional
 from agents.context import AgentContext, AgentQueryRequest, AgentQueryResponse
 from agents.llm_provider import LLMProvider
 from agents.legal_ip_agent import LegalIPAgent
@@ -324,6 +325,283 @@ If relevant Indian laws or rules apply, explain their principles clearly and gui
                 print(f"[ORCHESTRATOR] Failed to cache agent response: {ce}")
 
         return final_resp
+
+    async def run_stream(self, request: AgentQueryRequest) -> AsyncGenerator[Dict[str, Any], None]:
+        request_id = str(uuid.uuid4())
+        print(f"[ORCHESTRATOR_STREAM] Received query: {request.query}")
+
+        # Check Upstash Redis Response Cache (TTL: 24 hours)
+        cs = None
+        ans_cache_key = None
+        try:
+            from services.cache_service import get_cache_service
+            cs = get_cache_service()
+            ans_cache_key = cs.hash_key("agent:ans", request.query)
+            cached_resp = await cs.get_json(ans_cache_key)
+            if cached_resp is not None and isinstance(cached_resp, dict):
+                print(f"[ORCHESTRATOR_STREAM] Response Cache HIT for query: '{request.query[:50]}'")
+                yield {
+                    "type": "meta",
+                    "citations": cached_resp.get("citations", []),
+                    "confidence": cached_resp.get("confidence", {}),
+                    "agents_used": cached_resp.get("agents_used", []),
+                    "quick_actions": cached_resp.get("quick_actions", [])
+                }
+                cached_answer = cached_resp.get("answer", "")
+                words = cached_answer.split(" ")
+                for i in range(0, len(words), 3):
+                    chunk = " ".join(words[i:i+3]) + (" " if i+3 < len(words) else "")
+                    yield {"type": "token", "content": chunk}
+                    await asyncio.sleep(0.015)
+                yield {"type": "done"}
+                return
+        except Exception as ce:
+            print(f"[ORCHESTRATOR_STREAM] Response cache lookup error: {ce}")
+
+        # Fast Greeting Exit (0ms latency for common greetings)
+        greetings = {"hi", "hello", "hey", "good morning", "good afternoon", "good evening", "namaste", "thanks", "thank you", "bye", "goodbye", "who are you", "help"}
+        cleaned_query = re.sub(r'[^\w\s]', '', request.query.strip().lower())
+        if cleaned_query in greetings:
+            yield {
+                "type": "meta",
+                "citations": [],
+                "confidence": {"score": 1.0, "level": "HIGH"},
+                "agents_used": [],
+                "quick_actions": []
+            }
+            response_prompt = f"""The user said: "{request.query}". Reply with a brief, friendly, natural response (1-2 sentences). Do not offer legal advice. Return ONLY the text response."""
+            async for token in self.llm.generate_text_stream(response_prompt):
+                yield {"type": "token", "content": token}
+            yield {"type": "done"}
+            return
+
+        # 1. Single-Pass Intent & Routing Classification (Fast 1-step)
+        yield {"type": "status", "stage": "intent", "message": "Analyzing query and selecting regulatory specialists..."}
+        
+        classify_prompt = f"""
+Analyze the user query: "{request.query}"
+
+Return a JSON object:
+{{
+  "intent": "CONVERSATIONAL" or "SUBSTANTIVE",
+  "selected_agents": ["legal_ip", "prior_art_tk"],
+  "domain": "patent",
+  "action": "search"
+}}
+Rules:
+- "intent": "CONVERSATIONAL" for casual small talk, greetings, or acknowledgements. Otherwise "SUBSTANTIVE".
+- "selected_agents": choose 1-3 from:
+  - "legal_ip": Indian Patents Act, sections (e.g. 3(p), 3(d), 3(e)), trademarks, designs, claims.
+  - "prior_art_tk": Traditional knowledge, TKDL, ancient Ayurvedic formulations, novelty.
+  - "formulation": Classical vs proprietary, ingredients, Rule 158B, AYUSH licensing.
+  - "abs": National Biodiversity Authority, ABS approvals, wild plant sourcing.
+- "domain" (optional): e.g. "patent", "trademark", "design", "ayush", "legal".
+- "action" (optional): e.g. "search", "file", "register", "status".
+"""
+        classify_result = await self.llm.generate_structured(classify_prompt)
+        intent = classify_result.get("intent", "SUBSTANTIVE")
+
+        if intent == "CONVERSATIONAL":
+            print("[ORCHESTRATOR_STREAM] Intent: CONVERSATIONAL")
+            yield {
+                "type": "meta",
+                "citations": [],
+                "confidence": {"score": 1.0, "level": "HIGH"},
+                "agents_used": [],
+                "quick_actions": []
+            }
+            
+            response_prompt = f"""
+The user sent a conversational message: "{request.query}"
+Reply with a short, polite, natural response (1-2 sentences). Do not offer legal advice.
+Return ONLY the text response.
+"""
+            full_conv = ""
+            async for token in self.llm.generate_text_stream(response_prompt):
+                full_conv += token
+                yield {"type": "token", "content": token}
+
+            if not full_conv:
+                fallback_msg = "Hello! How can I assist you with your IP or legal queries today?"
+                yield {"type": "token", "content": fallback_msg}
+
+            yield {"type": "done"}
+            return
+
+        selected_agent_keys = [a for a in classify_result.get("selected_agents", ["legal_ip"]) if a in self.available_agents] or ["legal_ip"]
+
+        # 2. Substantive flow & Quick Actions
+        quick_actions = self._resolve_quick_actions(classify_result)
+        if quick_actions:
+            print(f"[ORCHESTRATOR_STREAM] Resolved Quick Actions: {[qa['label'] for qa in quick_actions]}")
+
+        context = AgentContext(
+            request_id=request_id,
+            original_query=request.query,
+            user_id=request.user_id,
+            jurisdiction=request.jurisdiction,
+            language=request.language
+        )
+
+        # UnfoldIP Integration Check
+        unfoldip_used = False
+        unfoldip_citations = []
+        if request.user_id:
+            with SessionLocal() as db_session:
+                unfoldip_client = ExternalConnectionManager.get_unfoldip_client(db_session, request.user_id)
+                query_lower = request.query.lower()
+                needs_patent_search = "patent" in query_lower or "prior art" in query_lower or classify_result.get("domain") == "patent"
+
+                if unfoldip_client and needs_patent_search:
+                    yield {"type": "status", "stage": "unfoldip", "message": "Searching external UnfoldIP patent database..."}
+                    try:
+                        results = await unfoldip_client.search_patents(request.query)
+                        if results and isinstance(results, list) and len(results) > 0:
+                            unfoldip_used = True
+                            unfoldip_data = results[0]
+                            actual_results = unfoldip_data.get("results", results) if isinstance(unfoldip_data, dict) else results
+
+                            answer_parts = ["I searched the UnfoldIP patent database for you. Here are the top results:\n"]
+                            for idx, res in enumerate(actual_results):
+                                title = res.get("title", "UnfoldIP Patent Result")
+                                doc_number = res.get("document_number", res.get("patent_number", "Unknown"))
+                                url = res.get("patent_url", res.get("url", "#"))
+                                text = res.get("abstract_snippet", res.get("text", "No abstract available."))
+                                unfoldip_citations.append({
+                                    "source_title": title,
+                                    "chunk_id": url or doc_number or "unfoldip_mcp",
+                                    "text": text
+                                })
+                                answer_parts.append(f"**{idx+1}. [{title}]({url})**\nPatent No: {doc_number}\nAbstract: {text}\n")
+
+                            unfold_ans = "\n".join(answer_parts)
+                            yield {
+                                "type": "meta",
+                                "citations": unfoldip_citations,
+                                "confidence": {"score": 0.95, "level": "HIGH"},
+                                "agents_used": ["UnfoldIP"],
+                                "quick_actions": quick_actions
+                            }
+                            words = unfold_ans.split(" ")
+                            for i in range(0, len(words), 3):
+                                chunk = " ".join(words[i:i+3]) + (" " if i+3 < len(words) else "")
+                                yield {"type": "token", "content": chunk}
+                                await asyncio.sleep(0.015)
+                            yield {"type": "done"}
+                            return
+                    except Exception as e:
+                        print(f"[ORCHESTRATOR_STREAM] UnfoldIP MCP call failed: {e}")
+
+        # 3. Fast Hybrid Retrieval across selected agent domains
+        agent_names_str = ", ".join([self.available_agents[k].name for k in selected_agent_keys])
+        yield {"type": "status", "stage": "retrieving", "message": f"Querying {agent_names_str} & searching statutory databases..."}
+
+        agent_domains_map = {
+            "legal_ip": ["patents", "trademarks", "designs", "ayush"],
+            "prior_art_tk": ["patents", "ayush"],
+            "formulation": ["ayush", "patents"],
+            "abs": ["biodiversity", "ayush"]
+        }
+        search_domains = list(set([d for k in selected_agent_keys for d in agent_domains_map.get(k, ["patents", "ayush"])]))
+        
+        try:
+            unique_evidence = await self.evidence_agent.rag.search(query=request.query, domains=search_domains, top_k=10)
+        except Exception as re_err:
+            print(f"[ORCHESTRATOR_STREAM] RAG search error: {re_err}")
+            unique_evidence = []
+        
+        citations_dict = [
+            {
+                "source_title": e.get("title") or "Regulatory Authority Reference",
+                "chunk_id": e.get("chunk_id", ""),
+                "snippet": e.get("text", "")[:300],
+                "text": e.get("text", "")
+            }
+            for e in unique_evidence
+        ]
+
+        if len(unique_evidence) >= 2:
+            conf_score = 0.90
+            conf_level = "HIGH"
+        elif len(unique_evidence) == 1:
+            conf_score = 0.70
+            conf_level = "MEDIUM"
+        else:
+            conf_score = 0.50
+            conf_level = "LOW"
+
+        agents_used_list = [self.available_agents[k].name for k in selected_agent_keys] + [self.evidence_agent.name]
+
+        yield {"type": "status", "stage": "synthesizing", "message": "Synthesizing authoritative regulatory response..."}
+
+        # Send metadata before tokens so UI has citations & badges ready
+        yield {
+            "type": "meta",
+            "citations": citations_dict,
+            "confidence": {"score": conf_score, "level": conf_level},
+            "agents_used": agents_used_list,
+            "quick_actions": quick_actions
+        }
+
+        # 6. Stream Answer Synthesis
+        evidence_str = "\n".join([
+            f"--- Evidence ID: {e.get('chunk_id')} ---\nTitle: {e.get('title', 'Indian Statutory Source')}\nSection: {e.get('section_title') or e.get('rule_title') or 'Statutory Rule'}\nText: {e.get('text', '')}"
+            for e in unique_evidence[:8]
+        ])
+
+        synthesis_system_prompt = (
+            "You are IP-SAKTI, an authoritative Indian Intellectual Property and Ayurvedic Regulatory AI assistant. "
+            "Your role is to provide clear, legally grounded, professional assessments based on the Indian Patents Act 1970 "
+            "(including Section 3(p), 3(d), 3(e)), the Traditional Knowledge Digital Library (TKDL), Drugs & Cosmetics Rules (Rule 158B), "
+            "and the National Biodiversity Authority (NBA) Act. Always format your answer with structured Markdown headings, "
+            "bullet points, bold highlights, and citations."
+        )
+
+        synthesis_user_prompt = f"""
+User Inquiry: "{request.query}"
+
+Retrieved Statutory & Regulatory Evidence:
+{evidence_str if evidence_str else "Note: Direct statutory chunks from the vector database were limited. Synthesize guidance using core Indian IP and AYUSH principles."}
+
+Instructions:
+1. Provide a comprehensive, well-structured, and authoritative answer addressing the user's questions directly.
+2. If citing statutory evidence, reference the relevant sections or evidence chunks inline.
+3. Clearly break down key considerations (e.g. novelty, traditional knowledge exclusion under Section 3(p), classical vs proprietary status under Rule 158B, NBA ABS approval requirements).
+4. Provide actionable guidance and next steps.
+5. End with a brief, professional note that this analysis is informational and not formal legal counsel.
+"""
+        full_answer = ""
+        try:
+            async for token in self.llm.generate_text_stream(synthesis_user_prompt, system_prompt=synthesis_system_prompt):
+                full_answer += token
+                yield {"type": "token", "content": token}
+        except Exception as se:
+            err_msg = f"\n\n[Generation error: {str(se)}]"
+            full_answer += err_msg
+            yield {"type": "token", "content": err_msg}
+
+        if not full_answer.strip():
+            fallback_answer = "I was unable to synthesize a complete regulatory answer. Please try again or rephrase your question."
+            full_answer = fallback_answer
+            yield {"type": "token", "content": fallback_answer}
+
+        # 7. Store final response in Upstash Redis (TTL: 24h = 86400s)
+        if cs and ans_cache_key:
+            try:
+                final_resp_dict = {
+                    "request_id": request_id,
+                    "answer": full_answer,
+                    "agents_used": agents_used_list,
+                    "citations": citations_dict,
+                    "quick_actions": quick_actions,
+                    "confidence": {"score": conf_score, "level": conf_level},
+                    "safety": {"decision": "ANSWER" if conf_level == "HIGH" else "ANSWER_WITH_CAUTION"}
+                }
+                await cs.set_json(ans_cache_key, final_resp_dict, ex=86400)
+            except Exception as ce:
+                print(f"[ORCHESTRATOR_STREAM] Failed to cache agent response: {ce}")
+
+        yield {"type": "done"}
 
     async def _run_agent_safe(self, agent, context):
         try:

@@ -63,10 +63,46 @@ export default function ProductWorkstationPage() {
 
   const [inputPrompt, setInputPrompt] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [activeStreamingId, setActiveStreamingId] = useState<string | null>(null);
+  const [streamingStatus, setStreamingStatus] = useState<string>('');
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const tokenQueueRef = useRef<{ id: string; text: string }>({ id: '', text: '' });
+  const isDoneRef = useRef<boolean>(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
+
+  // Smooth client-side typewriter pacing buffer (eliminates network stutter)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const q = tokenQueueRef.current;
+      if (!q.id || q.text.length === 0) {
+        if (isDoneRef.current && q.text.length === 0) {
+          setActiveStreamingId(null);
+          setStreamingStatus('');
+          isDoneRef.current = false;
+        }
+        return;
+      }
+
+      const len = q.text.length;
+      const chunkSize = len > 100 ? 18 : len > 40 ? 8 : len > 15 ? 4 : 2;
+      const slice = q.text.slice(0, chunkSize);
+      q.text = q.text.slice(chunkSize);
+
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id === q.id) {
+            return { ...m, text: m.text + slice };
+          }
+          return m;
+        })
+      );
+    }, 20);
+
+    return () => clearInterval(timer);
+  }, []);
 
   // Citation Sidebar State
   const [activeCitation, setActiveCitation] = useState<any>(null);
@@ -252,15 +288,28 @@ export default function ProductWorkstationPage() {
     setInputPrompt('');
 
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST';
+    const tempUserMsgId = `user-temp-${Date.now()}`;
     const userMsg: Message = {
-      id: `user-temp-${Date.now()}`,
+      id: tempUserMsgId,
       sender: 'user',
       text: text,
       timestamp: nowTime
     };
 
-    setMessages((prev) => [...prev, userMsg]);
+    const tempAgentMsgId = `agent-temp-${Date.now()}`;
+    const tempAgentMsg: Message = {
+      id: tempAgentMsgId,
+      sender: 'agent',
+      text: '',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
+      citations: [],
+      quick_actions: []
+    };
+
+    setMessages((prev) => [...prev, userMsg, tempAgentMsg]);
     setIsProcessing(true);
+    setActiveStreamingId(tempAgentMsgId);
+    setStreamingStatus('Analyzing question...');
 
     try {
       let currentSessionId: number;
@@ -276,40 +325,111 @@ export default function ProductWorkstationPage() {
         currentSessionId = activeSessionId;
       }
 
-      if (currentSessionId === null) {
+      if (!currentSessionId) {
         throw new Error("Failed to create or determine chat session");
       }
 
-      const response = await chatApi.sendMessage(currentSessionId, text);
-      const agentMsg: Message = {
-        id: `agent-db-${response.agent_message.id}`,
-        sender: 'agent',
-        text: response.agent_message.text,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
-        citations: response.agent_message.citations || [],
-        quick_actions: response.quick_actions || []
-      };
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
-      // Replace the temp user message with DB user message
-      setMessages((prev) => [
-        ...prev.filter(m => m.id !== userMsg.id),
+      await chatApi.sendMessageStream(
+        currentSessionId,
+        text,
         {
-          id: `user-db-${response.user_message.id}`,
-          sender: 'user',
-          text: response.user_message.text,
-          timestamp: new Date(response.user_message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
+          onStatus: (statusMsg) => {
+            setStreamingStatus(statusMsg);
+          },
+          onToken: (token) => {
+            tokenQueueRef.current.id = tempAgentMsgId;
+            tokenQueueRef.current.text += token;
+          },
+          onMeta: (meta) => {
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id === tempAgentMsgId) {
+                  return {
+                    ...m,
+                    citations: meta.citations || [],
+                    quick_actions: meta.quick_actions || []
+                  };
+                }
+                return m;
+              })
+            );
+          },
+          onUserMessage: (userEvent) => {
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id === tempUserMsgId) {
+                  return {
+                    ...m,
+                    id: `user-db-${userEvent.id}`,
+                    timestamp: userEvent.created_at
+                      ? new Date(userEvent.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
+                      : m.timestamp
+                  };
+                }
+                return m;
+              })
+            );
+          },
+          onDone: (doneEvent) => {
+            isDoneRef.current = true;
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id === tempAgentMsgId) {
+                  return {
+                    ...m,
+                    id: `agent-db-${doneEvent.agent_message_id}`,
+                    timestamp: doneEvent.created_at
+                      ? new Date(doneEvent.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
+                      : m.timestamp,
+                    citations: doneEvent.citations || m.citations
+                  };
+                }
+                return m;
+              })
+            );
+          },
+          onError: (err) => {
+            console.error(err);
+            tokenQueueRef.current = { id: '', text: '' };
+            isDoneRef.current = false;
+            setActiveStreamingId(null);
+            setStreamingStatus('');
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id === tempAgentMsgId) {
+                  return {
+                    ...m,
+                    text: m.text
+                      ? m.text + `\n\n*(Error: ${err.message})*`
+                      : 'Sorry, I encountered an error while communicating with the agent backend. Please try again.'
+                  };
+                }
+                return m;
+              })
+            );
+          }
         },
-        agentMsg
-      ]);
-    } catch (error) {
-      console.error(error);
-      const errorMsg: Message = {
-        id: `agent-err-${Date.now()}`,
-        sender: 'agent',
-        text: 'Sorry, I encountered an error while communicating with the agent backend. Please try again.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+        controller.signal
+      );
+    } catch (error: any) {
+      if (error.name !== 'AbortError') {
+        console.error(error);
+        tokenQueueRef.current = { id: '', text: '' };
+        isDoneRef.current = false;
+        const errorMsg: Message = {
+          id: `agent-err-${Date.now()}`,
+          sender: 'agent',
+          text: 'Sorry, I encountered an error while communicating with the agent backend. Please try again.',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
+        };
+        setMessages((prev) => [...prev, errorMsg]);
+      }
     } finally {
       setIsProcessing(false);
       setTimeout(() => inputRef.current?.focus(), 100);
@@ -791,27 +911,39 @@ export default function ProductWorkstationPage() {
                       <div className={`prose prose-sm max-w-none ${msg.sender === 'user' ? 'prose-invert' : 'prose-emerald'}
                         prose-p:my-1 prose-headings:mb-2 prose-headings:mt-4 prose-li:my-0.5
                       `}>
-                        <ReactMarkdown
-                          components={{
-                            a: ({ node, ...props }) => {
-                              if (props.href?.startsWith('citation:')) {
-                                const ref = props.href.replace('citation:', '');
-                                return (
-                                  <button
-                                    onClick={() => handleCitationClick(ref, msg.citations)}
-                                    className="inline-flex items-center justify-center bg-emerald-100/80 text-emerald-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1 border border-emerald-200 hover:bg-emerald-500 hover:text-white transition-colors align-text-bottom"
-                                    title="View Citation"
-                                  >
-                                    {props.children}
-                                  </button>
-                                );
-                              }
-                              return <a {...props} className="text-emerald-600 hover:underline" />;
-                            }
-                          }}
-                        >
-                          {msg.sender === 'agent' ? preprocessText(msg.text, msg.citations) : msg.text}
-                        </ReactMarkdown>
+                        {msg.text ? (
+                          <>
+                            <ReactMarkdown
+                              components={{
+                                a: ({ node, ...props }) => {
+                                  if (props.href?.startsWith('citation:')) {
+                                    const ref = props.href.replace('citation:', '');
+                                    return (
+                                      <button
+                                        onClick={() => handleCitationClick(ref, msg.citations)}
+                                        className="inline-flex items-center justify-center bg-emerald-100/80 text-emerald-800 text-[10px] font-bold px-1.5 py-0.5 rounded ml-1 border border-emerald-200 hover:bg-emerald-500 hover:text-white transition-colors align-text-bottom"
+                                        title="View Citation"
+                                      >
+                                        {props.children}
+                                      </button>
+                                    );
+                                  }
+                                  return <a {...props} className="text-emerald-600 hover:underline" />;
+                                }
+                              }}
+                            >
+                              {msg.sender === 'agent' ? preprocessText(msg.text, msg.citations) : msg.text}
+                            </ReactMarkdown>
+                            {activeStreamingId === msg.id && (
+                              <span className="inline-block w-1.5 h-3.5 bg-[#10B981] ml-1 animate-pulse align-middle" />
+                            )}
+                          </>
+                        ) : activeStreamingId === msg.id ? (
+                          <div className="flex items-center gap-2 py-1 text-xs font-medium text-[#163C27]">
+                            <div className="w-3.5 h-3.5 border-2 border-[#10B981] border-t-transparent rounded-full animate-spin shrink-0" />
+                            <span className="animate-pulse">{streamingStatus || loadingSteps[loadingStep] || 'Evaluating Section 3(p) & Rule 158B...'}</span>
+                          </div>
+                        ) : null}
                       </div>
 
                       {/* Citations Footer */}
@@ -860,7 +992,7 @@ export default function ProductWorkstationPage() {
                   </div>
                 ))}
 
-                {isProcessing && (
+                {isProcessing && !activeStreamingId && (
                   <div className="flex gap-4 justify-start">
                     <div className="w-8 h-8 rounded-full bg-[#163C27] text-white flex items-center justify-center shrink-0 shadow-sm mt-1">
                       <Bot className="w-4 h-4 animate-pulse" />

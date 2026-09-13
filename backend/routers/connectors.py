@@ -21,7 +21,7 @@ UNFOLDIP_TOKEN_URL = f"{UNFOLDIP_BASE_URL}/token"
 UNFOLDIP_REGISTER_URL = f"{UNFOLDIP_BASE_URL}/register"
 UNFOLDIP_SCOPES = "patents:read"
 
-BACKEND_CALLBACK_URI = "http://localhost:8000/api/v1/connectors/unfoldip/callback"
+BACKEND_CALLBACK_URI = "https://ipsakti.publicvm.com/api/v1/connectors/unfoldip/callback"
 
 # In-memory storage for the dynamically registered client_id
 _DYNAMIC_CLIENT_ID = None

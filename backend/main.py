@@ -22,7 +22,8 @@ origins = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     "https://ip-sakti-omega.vercel.app",
-    "http://13.233.7.235:3000"
+    "http://13.233.7.235:3000",
+    "https://ipsakti.publicvm.com"
 ]
 
 app.add_middleware(

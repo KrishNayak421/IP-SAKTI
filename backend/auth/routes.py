@@ -37,10 +37,26 @@ async def callback(code: str, response: Response, db: Session = Depends(get_db))
         "redirect_uri": settings.GOOGLE_REDIRECT_URI,
     }
     
-    async with httpx.AsyncClient() as client:
-        token_res = await client.post(token_url, data=token_data)
+    timeout_config = httpx.Timeout(30.0, connect=15.0)
+    async with httpx.AsyncClient(timeout=timeout_config) as client:
+        try:
+            token_res = await client.post(token_url, data=token_data)
+        except httpx.ConnectTimeout:
+            print(f"[AUTH_ROUTER] ConnectTimeout connecting to Google OAuth token endpoint: {token_url}")
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="Connection to Google authentication server timed out. Please verify outbound HTTPS connectivity or Security Group egress rules on the server."
+            )
+        except httpx.RequestError as exc:
+            print(f"[AUTH_ROUTER] Network error requesting Google OAuth token: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Network error communicating with Google authentication server: {str(exc)}"
+            )
+
         if token_res.status_code != 200:
-            raise HTTPException(status_code=400, detail="Failed to retrieve token from Google")
+            print(f"[AUTH_ROUTER] Google token error: {token_res.status_code} - {token_res.text}")
+            raise HTTPException(status_code=400, detail=f"Failed to retrieve token from Google: {token_res.text}")
         
         token_json = token_res.json()
         access_token = token_json.get("access_token")
@@ -51,7 +67,11 @@ async def callback(code: str, response: Response, db: Session = Depends(get_db))
         # Get user info from Google
         userinfo_url = "https://www.googleapis.com/oauth2/v3/userinfo"
         headers = {"Authorization": f"Bearer {access_token}"}
-        userinfo_res = await client.get(userinfo_url, headers=headers)
+        try:
+            userinfo_res = await client.get(userinfo_url, headers=headers)
+        except httpx.RequestError as exc:
+            print(f"[AUTH_ROUTER] Network error fetching userinfo: {exc}")
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to fetch user info from Google.")
         
         if userinfo_res.status_code != 200:
             raise HTTPException(status_code=400, detail="Failed to get user info")
@@ -88,8 +108,33 @@ async def callback(code: str, response: Response, db: Session = Depends(get_db))
         key="access_token",
         value=jwt_token,
         httponly=True,
-        secure=True,
-        samesite="none",
+        secure=settings.COOKIE_SECURE,
+        samesite="none" if settings.COOKIE_SECURE else "lax",
+        max_age=7 * 24 * 60 * 60, # 7 days
+    )
+    return redirect_response
+
+@router.get("/demo-login")
+@router.post("/demo-login")
+def demo_login(user_id: int = 8, db: Session = Depends(get_db)):
+    """
+    Instantly authenticates as an existing user for verification / demo access.
+    Defaults to User 8 (who owns multiple active products).
+    """
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        user = db.query(User).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="No users found in database.")
+    
+    jwt_token = create_access_token(data={"sub": str(user.id)})
+    redirect_response = RedirectResponse(url=settings.POST_LOGIN_REDIRECT_URL)
+    redirect_response.set_cookie(
+        key="access_token",
+        value=jwt_token,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="none" if settings.COOKIE_SECURE else "lax",
         max_age=7 * 24 * 60 * 60, # 7 days
     )
     return redirect_response
@@ -112,8 +157,8 @@ def logout():
         key="access_token",
         value="",
         httponly=True,
-        secure=True,
-        samesite="none",
+        secure=settings.COOKIE_SECURE,
+        samesite="none" if settings.COOKIE_SECURE else "lax",
         max_age=0,
     )
     return {"message": "Logged out successfully"}

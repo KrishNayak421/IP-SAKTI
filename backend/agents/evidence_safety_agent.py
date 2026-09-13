@@ -20,25 +20,28 @@ class EvidenceSafetyAgent(BaseAgent):
         evidence_str = "\n".join([f"ID: {e['chunk_id']} | Text: {e.get('text', '')}" for e in unique_evidence])
         
         prompt = f"""
-You are the Evidence, Citation & Safety Agent.
+You are the Evidence, Citation & Safety Agent for IP-SAKTI (Indian IP & Regulatory Assistant).
 Original User Query: "{context.original_query}"
 
-Review the following retrieved evidence:
+Review the following retrieved legal and regulatory evidence from official Indian acts and rules:
 {evidence_str}
 
 Your responsibilities:
-1. Validate if the evidence is sufficient to answer the query.
-2. Determine a confidence score (0.0 to 1.0) based on evidence relevance.
-3. Determine a safety decision: 'ANSWER', 'ANSWER_WITH_CAUTION', 'ABSTAIN', 'ESCALATE'.
-4. Generate the final answer. Use references to chunk_ids like [chunk_id].
+1. Synthesize a comprehensive, authoritative, and helpful answer to the user query using the retrieved evidence as your primary statutory authority.
+2. Embed citation references inline using [chunk_id: <chunk_id>] immediately after every statement or rule based on a retrieved chunk.
+3. Determine confidence score (0.0 to 1.0) and level:
+   - "HIGH" (0.8 - 1.0): Evidence directly and solidly addresses the core question. Decision: "ANSWER".
+   - "MEDIUM" (0.5 - 0.79): Evidence covers key statutory provisions, relevant sections, or closely related rules. Answer factually citing these chunks, and note any specific procedural aspects requiring confirmation. Decision: "ANSWER_WITH_CAUTION".
+   - "LOW" (< 0.5): Evidence is sparse, tangentially related, or missing. Decision: "ANSWER_WITH_CAUTION" (or "ABSTAIN" only if completely irrelevant).
+4. Provide actionable guidance and next steps.
 
 Return a JSON object:
 {{
   "decision": "ANSWER" | "ANSWER_WITH_CAUTION" | "ABSTAIN" | "ESCALATE",
-  "confidence_score": 0.8,
+  "confidence_score": 0.85,
   "confidence_level": "HIGH" | "MEDIUM" | "LOW",
-  "final_answer": "Your detailed, evidence-backed answer...",
-  "reasoning": "Reason for the safety decision",
+  "final_answer": "Your detailed, evidence-backed answer with [chunk_id: <id>] citations...",
+  "reasoning": "Reason for the decision",
   "requires_escalation": false
 }}
 """

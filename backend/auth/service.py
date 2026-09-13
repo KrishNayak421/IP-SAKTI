@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timedelta
 from typing import Optional
 import jwt
@@ -7,6 +8,13 @@ from database import get_db
 from models import User
 from auth.config import settings
 
+def _get_hmac_secret() -> str:
+    secret = settings.JWT_SECRET
+    # Ensure minimum 32 bytes to satisfy RFC 7518 Section 3.2 and avoid InsecureKeyLengthWarning
+    if len(secret.encode("utf-8")) < 32:
+        return hashlib.sha256(secret.encode("utf-8")).hexdigest()
+    return secret
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     if expires_delta:
@@ -14,7 +22,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     else:
         expire = datetime.utcnow() + timedelta(days=7) # Default 7 days
     to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET, algorithm="HS256")
+    encoded_jwt = jwt.encode(to_encode, _get_hmac_secret(), algorithm="HS256")
     return encoded_jwt
 
 def get_token_from_cookie(request: Request):
@@ -29,7 +37,7 @@ def get_token_from_cookie(request: Request):
 def get_current_user(request: Request, db: Session = Depends(get_db)):
     token = get_token_from_cookie(request)
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])
+        payload = jwt.decode(token, _get_hmac_secret(), algorithms=["HS256"])
         user_id: str = payload.get("sub")
         if user_id is None:
             raise HTTPException(status_code=401, detail="Invalid authentication credentials")

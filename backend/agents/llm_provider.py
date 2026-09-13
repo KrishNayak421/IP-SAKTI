@@ -1,16 +1,23 @@
 import os
 import json
-from openai import OpenAI
+from typing import Optional, AsyncGenerator
+from openai import OpenAI, AsyncOpenAI
 
 class LLMProvider:
     def __init__(self):
-        api_key = os.getenv("OPENROUTER_API_KEY", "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")
+        
+        self.api_key = os.getenv("OPENROUTER_API_KEY", "")
         self.client = OpenAI(
             base_url="https://openrouter.ai/api/v1",
-            api_key=api_key,
+            api_key=self.api_key,
             timeout=30.0,
         )
-        self.model = "google/gemini-2.5-flash-lite"
+        self.async_client = AsyncOpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=self.api_key,
+            timeout=60.0,
+        )
+        self.model = os.getenv("LLM_MODEL", "openai/gpt-4o-mini")
         
     async def generate_structured(self, prompt: str) -> dict:
         """Generate structured JSON output from the LLM."""
@@ -25,7 +32,7 @@ class LLMProvider:
                         {"role": "user", "content": prompt}
                     ],
                     response_format={"type": "json_object"},
-                    max_tokens=1500
+                    max_tokens=1000
                 )
                 content = response.choices[0].message.content.strip()
                 
@@ -52,12 +59,47 @@ class LLMProvider:
                 messages=[
                     {"role": "user", "content": prompt}
                 ],
-                max_tokens=2000
+                max_tokens=1000
             )
             return response.choices[0].message.content.strip()
         except Exception as e:
             print(f"[LLMProvider] Error during text generation: {e}")
             return ""
+
+    async def generate_text_stream(self, prompt: str, system_prompt: Optional[str] = None) -> AsyncGenerator[str, None]:
+        """Stream raw text tokens from the LLM with smooth token pacing."""
+        import asyncio
+        import re
+
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+
+        try:
+            stream = await self.async_client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                stream=True,
+                max_tokens=2500,
+            )
+            async for chunk in stream:
+                if chunk.choices and len(chunk.choices) > 0:
+                    delta = chunk.choices[0].delta.content or ""
+                    if delta:
+                        # OpenRouter often sends large 50-200 char bursts.
+                        # Break large chunks into natural word/punctuation pieces with tiny delay to smooth out the flow.
+                        if len(delta) > 12:
+                            pattern = re.compile(r'(\s+|\S+)')
+                            parts = [m.group(0) for m in pattern.finditer(delta) if m.group(0)]
+                            for part in parts:
+                                yield part
+                                await asyncio.sleep(0.012)
+                        else:
+                            yield delta
+        except Exception as e:
+            print(f"[LLMProvider] Error during text streaming: {e}")
+            yield f"\n[Streaming error: {str(e)}]"
 
     async def translate_to_english(self, text: str) -> str:
         """Translate Hindi text to English for RAG processing."""

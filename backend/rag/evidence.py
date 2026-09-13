@@ -60,7 +60,7 @@ Return a JSON object exactly matching this structure:
             model="google/gemini-2.5-flash-lite",
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
-            max_tokens=2000
+            max_tokens=1000
         )
         content = response.choices[0].message.content.strip()
         

@@ -1,14 +1,16 @@
+import json
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from typing import List, Dict, Any
 from pydantic import BaseModel
 
-from database import get_db
+from database import get_db, SessionLocal
 from models import ChatSession, ChatMessage, Product
 from agents.orchestrator import Orchestrator
 from agents.context import AgentQueryRequest
 
-router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
+router = APIRouter(prefix="/v1/chat", tags=["chat"])
 orchestrator = Orchestrator()
 
 class ChatSessionCreate(BaseModel):
@@ -72,27 +74,43 @@ async def send_message(session_id: int, msg_data: ChatMessageCreate, db: Session
     db.add(user_msg)
     db.commit()
 
-    # Fetch Product Context
-    product = db.query(Product).filter(Product.id == session.product_id).first()
+    # Fetch Product Context (with Upstash Redis cache)
     context_text = ""
-    if product:
-        context_parts = []
-        if product.name: context_parts.append(f"Name: {product.name}")
-        if product.description: context_parts.append(f"Description: {product.description}")
-        if product.ingredients: context_parts.append(f"Ingredients: {product.ingredients}")
-        if product.dosage_form: context_parts.append(f"Dosage Form: {product.dosage_form}")
-        if product.shelf_life: context_parts.append(f"Shelf Life: {product.shelf_life}")
-        if product.batch_size: context_parts.append(f"Batch Size: {product.batch_size}")
-        if product.manufacturing_process: context_parts.append(f"Manufacturing Process: {product.manufacturing_process}")
-        
-        if context_parts:
-            context_text = f"\n\n[System Note - Product Context for Analysis: {', '.join(context_parts)}]"
+    prod_cache_key = f"prod:ctx:{session.product_id}"
+    cs = None
+    try:
+        from services.cache_service import get_cache_service
+        cs = get_cache_service()
+        cached_ctx = await cs.get(prod_cache_key)
+        if cached_ctx:
+            context_text = cached_ctx
+    except Exception:
+        pass
+
+    if not context_text:
+        product = db.query(Product).filter(Product.id == session.product_id).first()
+        if product:
+            context_parts = []
+            if product.name: context_parts.append(f"Name: {product.name}")
+            if product.description: context_parts.append(f"Description: {product.description}")
+            if product.ingredients: context_parts.append(f"Ingredients: {product.ingredients}")
+            if product.dosage_form: context_parts.append(f"Dosage Form: {product.dosage_form}")
+            if product.shelf_life: context_parts.append(f"Shelf Life: {product.shelf_life}")
+            if product.batch_size: context_parts.append(f"Batch Size: {product.batch_size}")
+            if product.manufacturing_process: context_parts.append(f"Manufacturing Process: {product.manufacturing_process}")
+            
+            if context_parts:
+                context_text = f"\n\n[System Note - Product Context for Analysis: {', '.join(context_parts)}]"
+                if cs:
+                    try:
+                        await cs.set(prod_cache_key, context_text, ex=3600)
+                    except Exception:
+                        pass
 
     # 2. Query Agent Orchestrator
     try:
-        request = AgentQueryRequest(query=msg_data.text + context_text)
         user_id = session.product.user_id if session.product else None
-        request = AgentQueryRequest(query=msg_data.text, user_id=user_id)
+        request = AgentQueryRequest(query=msg_data.text + context_text, user_id=user_id)
         agent_response = await orchestrator.run(request)
         
         # 3. Save Agent Message
@@ -139,3 +157,120 @@ async def send_message(session_id: int, msg_data: ChatMessageCreate, db: Session
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="The multi-agent analysis could not be completed. Please try again."
         )
+
+@router.post("/sessions/{session_id}/message/stream")
+async def send_message_stream(session_id: int, msg_data: ChatMessageCreate, db: Session = Depends(get_db)):
+    session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    # 1. Save User Message immediately
+    user_msg = ChatMessage(session_id=session_id, sender="user", text=msg_data.text)
+    db.add(user_msg)
+    db.commit()
+    db.refresh(user_msg)
+
+    # 2. Fetch Product Context
+    context_text = ""
+    prod_cache_key = f"prod:ctx:{session.product_id}"
+    cs = None
+    try:
+        from services.cache_service import get_cache_service
+        cs = get_cache_service()
+        cached_ctx = await cs.get(prod_cache_key)
+        if cached_ctx:
+            context_text = cached_ctx
+    except Exception:
+        pass
+
+    if not context_text:
+        product = db.query(Product).filter(Product.id == session.product_id).first()
+        if product:
+            context_parts = []
+            if product.name: context_parts.append(f"Name: {product.name}")
+            if product.description: context_parts.append(f"Description: {product.description}")
+            if product.ingredients: context_parts.append(f"Ingredients: {product.ingredients}")
+            if product.dosage_form: context_parts.append(f"Dosage Form: {product.dosage_form}")
+            if product.shelf_life: context_parts.append(f"Shelf Life: {product.shelf_life}")
+            if product.batch_size: context_parts.append(f"Batch Size: {product.batch_size}")
+            if product.manufacturing_process: context_parts.append(f"Manufacturing Process: {product.manufacturing_process}")
+            
+            if context_parts:
+                context_text = f"\n\n[System Note - Product Context for Analysis: {', '.join(context_parts)}]"
+                if cs:
+                    try:
+                        await cs.set(prod_cache_key, context_text, ex=3600)
+                    except Exception:
+                        pass
+
+    user_id = session.product.user_id if session.product else None
+    request = AgentQueryRequest(query=msg_data.text + context_text, user_id=user_id)
+    user_msg_id = user_msg.id
+    user_msg_time = user_msg.created_at.isoformat() if user_msg.created_at else None
+
+    async def event_generator():
+        # First notify frontend of saved user message
+        yield f"data: {json.dumps({'type': 'user_message', 'id': user_msg_id, 'created_at': user_msg_time})}\n\n"
+
+        full_answer = ""
+        citations_list = []
+
+        try:
+            async for event in orchestrator.run_stream(request):
+                event_type = event.get("type")
+                if event_type == "token":
+                    full_answer += event.get("content", "")
+                elif event_type == "meta":
+                    citations_list = event.get("citations", [])
+
+                if event_type != "done":
+                    yield f"data: {json.dumps(event)}\n\n"
+
+            # Persist agent message to DB upon completion
+            with SessionLocal() as stream_db:
+                citations_json = []
+                for c in citations_list:
+                    citations_json.append({
+                        "title": c.get("source_title", "Reference"),
+                        "ref": c.get("chunk_id", ""),
+                        "snippet": c.get("snippet", c.get("text", ""))
+                    })
+
+                agent_msg = ChatMessage(
+                    session_id=session_id,
+                    sender="agent",
+                    text=full_answer,
+                    citations=citations_json
+                )
+                stream_db.add(agent_msg)
+
+                s = stream_db.query(ChatSession).filter(ChatSession.id == session_id).first()
+                if s:
+                    from sqlalchemy.sql import func
+                    s.updated_at = func.now()
+
+                stream_db.commit()
+                stream_db.refresh(agent_msg)
+
+                done_payload = {
+                    "type": "done",
+                    "agent_message_id": agent_msg.id,
+                    "created_at": agent_msg.created_at.isoformat() if agent_msg.created_at else None,
+                    "citations": citations_json
+                }
+                yield f"data: {json.dumps(done_payload)}\n\n"
+
+        except Exception as e:
+            print(f"[CHAT_STREAM_ROUTER] Error during streaming: {str(e)}")
+            err_payload = {"type": "error", "message": str(e)}
+            yield f"data: {json.dumps(err_payload)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )

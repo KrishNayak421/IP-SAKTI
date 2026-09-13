@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { productApi, agentApi, connectorsApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import ReactMarkdown from 'react-markdown';
 import { 
   Plus, 
   Search, 
@@ -50,6 +51,11 @@ export default function ChatbotPage() {
   // Chat State
   const [inputPrompt, setInputPrompt] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [streamingStatus, setStreamingStatus] = useState<string>('');
+  const [activeStreamingId, setActiveStreamingId] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const tokenQueueRef = useRef<{ id: string; text: string }>({ id: '', text: '' });
+  const isDoneRef = useRef<boolean>(false);
   const [citationsExpanded, setCitationsExpanded] = useState<Record<string, boolean>>({});
   
   const [unfoldipStatus, setUnfoldipStatus] = useState<string>('not_connected');
@@ -59,6 +65,37 @@ export default function ChatbotPage() {
   const [messages, setMessages] = useState<Message[]>([]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Smooth client-side typewriter pacing buffer (eliminates network stutter)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const q = tokenQueueRef.current;
+      if (!q.id || q.text.length === 0) {
+        if (isDoneRef.current && q.text.length === 0) {
+          setActiveStreamingId(null);
+          setStreamingStatus('');
+          isDoneRef.current = false;
+        }
+        return;
+      }
+
+      const len = q.text.length;
+      const chunkSize = len > 100 ? 18 : len > 40 ? 8 : len > 15 ? 4 : 2;
+      const slice = q.text.slice(0, chunkSize);
+      q.text = q.text.slice(chunkSize);
+
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id === q.id) {
+            return { ...m, text: m.text + slice };
+          }
+          return m;
+        })
+      );
+    }, 20);
+
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     loadAllProducts();
@@ -158,37 +195,93 @@ export default function ChatbotPage() {
       timestamp: nowTime
     };
 
-    setMessages((prev) => [...prev, userMsg]);
+    const agentMsgId = `agent-${Date.now()}`;
+    const agentMsg: Message = {
+      id: agentMsgId,
+      sender: 'agent',
+      text: '',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
+      citations: [],
+      quick_actions: []
+    };
+
+    setMessages((prev) => [...prev, userMsg, agentMsg]);
     setIsProcessing(true);
+    setActiveStreamingId(agentMsgId);
+    setStreamingStatus('Analyzing query and identifying regulatory focus...');
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
-      const response = await agentApi.query(userText);
-      const agentMsg: Message = {
-        id: `agent-${Date.now()}`,
-        sender: 'agent',
-        text: response.answer,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST',
-        confidence: response.confidence ? `CONFIDENCE: ${Math.round(response.confidence.score * 100)}% // LEVEL: ${response.confidence.level}` : undefined,
-        points: response.agents_used ? [`Agents utilized: ${response.agents_used.join(', ')}`] : [],
-        citations: response.citations?.map((c: any) => ({
-          title: c.source_title || 'Reference',
-          ref: c.chunk_id || '',
-          snippet: c.text
-        })) || [],
-        quick_actions: response.quick_actions || []
-      };
-      setMessages((prev) => [...prev, agentMsg]);
-    } catch (error) {
-      console.error(error);
-      const errorMsg: Message = {
-        id: `agent-err-${Date.now()}`,
-        sender: 'agent',
-        text: 'Sorry, I encountered an error while communicating with the agent backend.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+      await agentApi.queryStream(
+        userText,
+        {
+          onStatus: (statusMsg) => {
+            setStreamingStatus(statusMsg);
+          },
+          onToken: (token) => {
+            tokenQueueRef.current.id = agentMsgId;
+            tokenQueueRef.current.text += token;
+          },
+          onMeta: (meta) => {
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id === agentMsgId) {
+                  return {
+                    ...m,
+                    confidence: meta.confidence ? `CONFIDENCE: ${Math.round((meta.confidence.score || 0.85) * 100)}% // LEVEL: ${meta.confidence.level || 'HIGH'}` : undefined,
+                    points: meta.agents_used ? [`Agents utilized: ${meta.agents_used.join(', ')}`] : [],
+                    citations: meta.citations?.map((c: any) => ({
+                      title: c.source_title || 'Reference',
+                      ref: c.chunk_id || '',
+                      snippet: c.snippet || c.text || ''
+                    })) || [],
+                    quick_actions: meta.quick_actions || []
+                  };
+                }
+                return m;
+              })
+            );
+          },
+          onDone: () => {
+            isDoneRef.current = true;
+          },
+          onError: (err) => {
+            console.error(err);
+            tokenQueueRef.current = { id: '', text: '' };
+            isDoneRef.current = false;
+            setActiveStreamingId(null);
+            setStreamingStatus('');
+            setMessages((prev) =>
+              prev.map((m) => {
+                if (m.id === agentMsgId) {
+                  return {
+                    ...m,
+                    text: m.text
+                      ? m.text + `\n\n*(Error: ${err.message})*`
+                      : 'Sorry, I encountered an error while communicating with the agent backend.'
+                  };
+                }
+                return m;
+              })
+            );
+          }
+        },
+        'india',
+        controller.signal
+      );
+    } catch (error: any) {
+      if (error.name !== 'AbortError') {
+        console.error(error);
+      }
     } finally {
       setIsProcessing(false);
+      setActiveStreamingId(null);
+      setStreamingStatus('');
     }
   };
 
@@ -414,10 +507,20 @@ export default function ChatbotPage() {
                             </span>
                           )}
 
-                          {/* Body Text */}
-                          <p className="leading-relaxed font-sans text-[#123321]/90">
-                            {msg.text}
-                          </p>
+                          {/* Body Text / Streaming Status */}
+                          {msg.text ? (
+                            <div className="leading-relaxed font-sans text-[#123321]/90 prose prose-xs max-w-none">
+                              <ReactMarkdown>{msg.text}</ReactMarkdown>
+                              {activeStreamingId === msg.id && (
+                                <span className="inline-block w-1.5 h-3.5 bg-[#10B981] ml-1 animate-pulse align-middle" />
+                              )}
+                            </div>
+                          ) : activeStreamingId === msg.id ? (
+                            <div className="flex items-center space-x-2.5 py-1 text-xs font-mono text-[#123321]/70">
+                              <div className="w-3.5 h-3.5 border-2 border-[#10B981] border-t-transparent rounded-full animate-spin" />
+                              <span className="animate-pulse">{streamingStatus || 'Evaluating Section 3(p) TKDL corpus & Rule 158B guardrails...'}</span>
+                            </div>
+                          ) : null}
 
                           {/* Bullet Points */}
                           {msg.points && msg.points.length > 0 && (
@@ -514,7 +617,7 @@ export default function ChatbotPage() {
                   </div>
                 ))}
 
-                {isProcessing && (
+                {isProcessing && !activeStreamingId && (
                   <div className="mr-auto max-w-[80%] bg-white border border-[#123321]/15 rounded-2xl rounded-tl-none p-4 shadow-xs flex items-center space-x-3 text-xs font-mono text-[#123321]">
                     <div className="w-4 h-4 border-2 border-[#123321] border-t-transparent rounded-full animate-spin" />
                     <span>Evaluating Section 3(p) TKDL corpus & Rule 158B guardrails...</span>

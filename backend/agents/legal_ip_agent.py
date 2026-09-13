@@ -29,9 +29,23 @@ Return a JSON object:
         # In a real implementation this could be mapped more carefully.
         domains = ["patents", "trademarks", "designs", "ayush"] 
         
-        # Retrieve evidence using the first rewritten query
-        primary_query = rewritten_queries[0] if rewritten_queries else context.original_query
-        evidence = await self.rag.search(query=primary_query, domains=domains, top_k=10)
+        # Multi-query dual retrieval: search both original query and rewritten query
+        queries_to_search = [context.original_query]
+        if rewritten_queries and rewritten_queries[0] != context.original_query:
+            queries_to_search.append(rewritten_queries[0])
+            
+        all_evidence = []
+        seen_chunks = set()
+        for q in queries_to_search:
+            ev = await self.rag.search(query=q, domains=domains, top_k=8)
+            for item in ev:
+                cid = item.get("chunk_id")
+                if cid and cid not in seen_chunks:
+                    seen_chunks.add(cid)
+                    all_evidence.append(item)
+                    
+        all_evidence.sort(key=lambda x: x.get("score", 0), reverse=True)
+        evidence = all_evidence[:10]
         
         return AgentResult(
             agent_name=self.name,

@@ -82,7 +82,11 @@ class IPStrategyAnalyzer:
         
         # 1. Collect RAG Evidence
         print(f"[IP_STRATEGY] Loading specialist findings and evidence")
-        search_query = f"{product.name} {product.intended_use or ''} {', '.join(product.ingredients or [])}"
+        ing_strings = [
+            (i.get("ingredient_name") or i.get("botanical_name") or str(i)) if isinstance(i, dict) else str(i)
+            for i in (product.ingredients or [])
+        ]
+        search_query = f"{product.name} {product.intended_use or ''} {', '.join(ing_strings)}"
         matches = await self.rag.search(search_query, top_k=5)
         
         evidence_text = "Evidence unavailable in current knowledge base."

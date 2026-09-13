@@ -1,8 +1,8 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_URL || 'http://localhost:8000';
+export const API_URL = '/api';
 
 export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const url = `${API_URL}${endpoint}`;
-  
+
   const defaultOptions: RequestInit = {
     credentials: 'include',
     headers: {
@@ -12,7 +12,7 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   };
 
   const response = await fetch(url, { ...defaultOptions, ...options });
-  
+
   if (!response.ok) {
     let errorMessage = 'An error occurred';
     try {
@@ -23,11 +23,11 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
     }
     throw new Error(errorMessage);
   }
-  
+
   if (response.status === 204) {
     return null;
   }
-  
+
   return response.json();
 }
 
@@ -37,19 +37,19 @@ export const productApi = {
   get: (id: number) => fetchAPI(`/products/${id}`, { method: 'GET' }),
   update: (id: number, data: any) => fetchAPI(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: (id: number) => fetchAPI(`/products/${id}`, { method: 'DELETE' }),
-  
+
   analyze: (id: number) => fetchAPI(`/products/${id}/analyze`, { method: 'POST' }),
   getAnalyses: (id: number) => fetchAPI(`/products/${id}/analyses`, { method: 'GET' }),
   getAnalysis: (analysisId: number) => fetchAPI(`/products/analyses/${analysisId}`, { method: 'GET' }),
-  
+
   getIPStrategy: (id: number) => fetchAPI(`/products/${id}/ip-strategy`, { method: 'GET' }),
   generateIPStrategy: (id: number, force: boolean = false) => fetchAPI(`/products/${id}/ip-strategy?force=${force}`, { method: 'POST' }),
 };
 
 export const regulatoryApi = {
-  query: (productId: number, question: string, language: string = "en") => fetchAPI('/regulatory/query', { 
-    method: 'POST', 
-    body: JSON.stringify({ product_id: productId, question, language }) 
+  query: (productId: number, question: string, language: string = "en") => fetchAPI('/regulatory/query', {
+    method: 'POST',
+    body: JSON.stringify({ product_id: productId, question, language })
   }),
   generateRoadmap: (productId: number) => fetchAPI('/regulatory/roadmap', {
     method: 'POST',
@@ -202,17 +202,17 @@ export const voiceApi = {
     const formData = new FormData();
     formData.append('audio', audioBlob, 'audio.webm');
     formData.append('language', language);
-    
+
     const url = `${API_URL}/voice/transcribe`;
     const response = await fetch(url, {
       method: 'POST',
       body: formData,
     });
-    
+
     if (!response.ok) {
       throw new Error('Failed to transcribe audio');
     }
-    
+
     return response.json();
   }
 };

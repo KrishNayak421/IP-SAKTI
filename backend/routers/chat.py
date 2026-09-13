@@ -8,7 +8,8 @@ from pydantic import BaseModel
 from database import get_db, SessionLocal
 from models import ChatSession, ChatMessage, Product
 from agents.orchestrator import Orchestrator
-from agents.context import AgentQueryRequest
+from agents.context import AgentQueryRequest, ConnectorSpec
+from typing import Optional, List
 
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
 orchestrator = Orchestrator()
@@ -21,6 +22,7 @@ class ChatSessionUpdate(BaseModel):
 
 class ChatMessageCreate(BaseModel):
     text: str
+    connectors: Optional[List[ConnectorSpec]] = None
 
 @router.get("/sessions/{product_id}")
 def get_sessions(product_id: int, db: Session = Depends(get_db)):
@@ -204,9 +206,70 @@ async def send_message_stream(session_id: int, msg_data: ChatMessageCreate, db: 
                         pass
 
     user_id = session.product.user_id if session.product else None
-    request = AgentQueryRequest(query=msg_data.text + context_text, user_id=user_id)
+    request = AgentQueryRequest(query=msg_data.text + context_text, user_id=user_id, connectors=msg_data.connectors)
     user_msg_id = user_msg.id
     user_msg_time = user_msg.created_at.isoformat() if user_msg.created_at else None
+
+    # Handle explicit connectors that bypass standard orchestration
+    if request.has_connector("patent_search"):
+        from patent_mcp.handler import PatentMCPHandler
+        from patent_mcp.schemas import PatentSearchRequest
+
+        async def patent_event_generator():
+            yield f"data: {json.dumps({'type': 'user_message', 'id': user_msg_id, 'created_at': user_msg_time})}\n\n"
+            
+            handler = PatentMCPHandler()
+            
+            full_answer = ""
+            citations_list = []
+            
+            try:
+                print(f"[SSE_DEBUG] Starting patent event stream for query: {msg_data.text}")
+                async for event in handler.search_patents_stream(request.query):
+                    print(f"[SSE_DEBUG] Yielding event type={event.get('type')}: {str(event)[:150]}")
+                    yield f"data: {json.dumps(event)}\n\n"
+                    
+                    if event.get("type") == "token":
+                        full_answer += event.get("content", "")
+                    elif event.get("type") == "meta":
+                        citations_list = event.get("citations", [])
+                print("[SSE_DEBUG] Patent event stream completed successfully")
+                
+                # Persist agent message to DB upon completion
+                with SessionLocal() as stream_db:
+                    citations_json = []
+                    for c in citations_list:
+                        citations_json.append({
+                            "title": c.get("source_title", "Reference"),
+                            "ref": c.get("chunk_id", ""),
+                            "snippet": c.get("snippet", c.get("text", ""))
+                        })
+
+                    agent_msg = ChatMessage(
+                        session_id=session_id,
+                        sender="agent",
+                        text=full_answer,
+                        citations=citations_json
+                    )
+                    stream_db.add(agent_msg)
+                    stream_db.commit()
+                    stream_db.refresh(agent_msg)
+                    
+                    # Yield done event with the db ID
+                    yield f"data: {json.dumps({'type': 'done', 'agent_message_id': agent_msg.id})}\n\n"
+
+                    s = stream_db.query(ChatSession).filter(ChatSession.id == session_id).first()
+                    if s:
+                        from sqlalchemy.sql import func
+                        s.updated_at = func.now()
+                        stream_db.commit()
+
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+        
+        return StreamingResponse(patent_event_generator(), media_type="text/event-stream")
 
     async def event_generator():
         # First notify frontend of saved user message

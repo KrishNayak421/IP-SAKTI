@@ -41,11 +41,24 @@ class AgentContext(BaseModel):
     safety_decision: Optional[SafetyDecision] = None
     final_answer: Optional[str] = None
 
+class ConnectorSpec(BaseModel):
+    """Represents an explicit user-selected tool connector attached to the chat request."""
+    type: str
+    enabled: bool = True
+
 class AgentQueryRequest(BaseModel):
     query: str
     user_id: Optional[int] = None
     jurisdiction: str = "india"
     language: str = "en"
+    connectors: List[ConnectorSpec] = []
+
+    def has_connector(self, connector_type: str) -> bool:
+        """Return True if a named connector is attached and enabled."""
+        return any(
+            c.type == connector_type and c.enabled
+            for c in self.connectors
+        )
 
 class AgentQueryResponse(BaseModel):
     request_id: str

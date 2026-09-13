@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import { productApi, agentApi, connectorsApi } from '@/lib/api';
+import { productApi, agentApi, connectorsApi, ChatConnector } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ReactMarkdown from 'react-markdown';
 import { 
@@ -25,8 +25,11 @@ import {
   RotateCcw,
   Sparkles,
   Network,
-  Brain
+  Brain,
+  X,
+  Microscope
 } from 'lucide-react';
+
 
 interface Message {
   id: string;
@@ -61,13 +64,31 @@ export default function ChatbotPage() {
   const [unfoldipStatus, setUnfoldipStatus] = useState<string>('not_connected');
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+
+  // Patent Search Connector State
+  const [activeConnectors, setActiveConnectors] = useState<ChatConnector[]>([]);
+  const [isConnectorMenuOpen, setIsConnectorMenuOpen] = useState(false);
+  const connectorMenuRef = useRef<HTMLDivElement>(null);
   
   const [messages, setMessages] = useState<Message[]>([]);
 
+
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Close connector menu on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (connectorMenuRef.current && !connectorMenuRef.current.contains(e.target as Node)) {
+        setIsConnectorMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Smooth client-side typewriter pacing buffer (eliminates network stutter)
   useEffect(() => {
+
     const timer = setInterval(() => {
       const q = tokenQueueRef.current;
       if (!q.id || q.text.length === 0) {
@@ -208,7 +229,14 @@ export default function ChatbotPage() {
     setMessages((prev) => [...prev, userMsg, agentMsg]);
     setIsProcessing(true);
     setActiveStreamingId(agentMsgId);
-    setStreamingStatus('Analyzing query and identifying regulatory focus...');
+
+    // Determine if patent search connector is active
+    const isPatentSearch = activeConnectors.some(c => c.type === 'patent_search' && c.enabled !== false);
+    const initialStatus = isPatentSearch
+      ? '🔎 Searching Lens patents...'
+      : 'Analyzing query and identifying regulatory focus...';
+    setStreamingStatus(initialStatus);
+
 
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -221,7 +249,16 @@ export default function ChatbotPage() {
         userText,
         {
           onStatus: (statusMsg) => {
-            setStreamingStatus(statusMsg);
+            // Map patent-specific stage messages to user-friendly labels
+            const stageMap: Record<string, string> = {
+              patent_search_started: '🔎 Searching Lens patents...',
+              patent_query_built: '🔎 Building patent search query...',
+              patent_api_request_started: '🔎 Querying Lens Patent API...',
+              patent_api_response_received: '🔎 Processing patent results...',
+              patent_results_normalized: statusMsg,
+              patent_search_completed: statusMsg,
+            };
+            setStreamingStatus(stageMap[statusMsg] ?? statusMsg);
           },
           onToken: (token) => {
             tokenQueueRef.current.id = agentMsgId;
@@ -272,8 +309,10 @@ export default function ChatbotPage() {
           }
         },
         'india',
-        controller.signal
+        controller.signal,
+        activeConnectors.length > 0 ? activeConnectors : undefined
       );
+
     } catch (error: any) {
       if (error.name !== 'AbortError') {
         console.error(error);
@@ -629,22 +668,145 @@ export default function ChatbotPage() {
 
             {/* Docked Regulatory Prompt Bar */}
             <div className="p-4 bg-[#F7F4EC]/95 border-t border-[#123321]/10 backdrop-blur-md sticky bottom-0 z-20 mt-auto rounded-xl shadow-xs">
+
+              {/* Active Connector Chips — shown above input */}
+              {activeConnectors.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-2.5">
+                  {activeConnectors.map((connector) => (
+                    <div
+                      key={connector.type}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-[#123321] text-white text-[11px] font-mono font-semibold rounded-full shadow-sm"
+                    >
+                      <Search className="w-3 h-3 stroke-[2]" />
+                      <span>{connector.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveConnectors(prev => prev.filter(c => c.type !== connector.type))}
+                        className="ml-0.5 hover:text-red-300 transition cursor-pointer"
+                        aria-label={`Remove ${connector.label} connector`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               
               <form onSubmit={handleSendPrompt} className="bg-white border border-[#123321]/20 rounded-xl pl-4 pr-2 py-2 flex items-center justify-between shadow-xs focus-within:border-[#123321] transition relative">
                 <input
                   type="text"
                   value={inputPrompt}
                   onChange={(e) => setInputPrompt(e.target.value)}
-                  placeholder="Ask a regulatory or IP question (e.g. Can this formulation be patented under Section 3(p)?)..."
+                  placeholder={activeConnectors.some(c => c.type === 'patent_search') 
+                    ? "Ask something about patents (e.g. Find Indian patents for Ashwagandha formulations after 2020)..."
+                    : "Ask a regulatory or IP question (e.g. Can this formulation be patented under Section 3(p)?)..."
+                  }
                   className="bg-transparent text-xs font-mono text-[#123321] placeholder-[#123321]/40 focus:outline-none flex-1 min-w-0"
                 />
                 
                 <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                  {/* External Sources Control */}
+
+                  {/* + Connector Button */}
+                  <div className="relative" ref={connectorMenuRef}>
+                    <button
+                      type="button"
+                      id="connector-menu-button"
+                      onClick={() => { setIsConnectorMenuOpen(!isConnectorMenuOpen); setIsPopoverOpen(false); }}
+                      className={`text-[14px] font-sans font-medium flex items-center gap-1 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer border ${
+                        isConnectorMenuOpen
+                          ? 'bg-[#123321] text-white border-[#123321]'
+                          : 'text-[#123321]/70 border-transparent hover:border-[#123321]/15 hover:bg-white'
+                      }`}
+                      title="Attach a search connector"
+                    >
+                      <Plus className="w-4 h-4 stroke-[2]" />
+                    </button>
+
+                    {isConnectorMenuOpen && (
+                      <div className="absolute bottom-full right-0 mb-3 w-72 bg-white border border-[#123321]/15 rounded-xl shadow-xl overflow-hidden z-50">
+                        {/* Header */}
+                        <div className="bg-[#F7F4EC] px-4 py-3 border-b border-[#123321]/10">
+                          <h4 className="text-xs font-bold text-[#123321]">Search Connectors</h4>
+                          <p className="text-[10px] text-[#123321]/60 font-sans mt-0.5">
+                            Attach a connector to route your query to a specialized search tool.
+                          </p>
+                        </div>
+
+                        <div className="p-2 space-y-1">
+                          {/* Search Patents — Lens */}
+                          <button
+                            id="connector-search-patents"
+                            type="button"
+                            onClick={() => {
+                              const isActive = activeConnectors.some(c => c.type === 'patent_search');
+                              if (isActive) {
+                                setActiveConnectors(prev => prev.filter(c => c.type !== 'patent_search'));
+                              } else {
+                                setActiveConnectors(prev => [
+                                  ...prev.filter(c => c.type !== 'patent_search'),
+                                  { type: 'patent_search', label: 'Search Patents', icon: 'search' }
+                                ]);
+                              }
+                              setIsConnectorMenuOpen(false);
+                            }}
+                            className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-colors cursor-pointer group ${
+                              activeConnectors.some(c => c.type === 'patent_search')
+                                ? 'bg-[#123321] text-white'
+                                : 'hover:bg-[#F7F4EC] text-[#123321]'
+                            }`}
+                          >
+                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                              activeConnectors.some(c => c.type === 'patent_search')
+                                ? 'bg-[#10B981]/20 text-[#10B981]'
+                                : 'bg-[#E8EFE9] text-[#123321] group-hover:bg-[#10B981]/10 group-hover:text-[#10B981]'
+                            }`}>
+                              <Search className="w-4 h-4 stroke-[1.75]" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-xs font-bold">Search Patents</div>
+                              <div className={`text-[10px] font-sans mt-0.5 ${
+                                activeConnectors.some(c => c.type === 'patent_search') ? 'text-white/70' : 'text-[#123321]/60'
+                              }`}>
+                                Powered by Lens Patent API
+                              </div>
+                            </div>
+                            {activeConnectors.some(c => c.type === 'patent_search') && (
+                              <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
+                            )}
+                          </button>
+
+                          {/* External Sources — UnfoldIP */}
+                          <div className="border-t border-[#123321]/08 pt-1 mt-1">
+                            <div className="px-2 py-1">
+                              <span className="text-[9px] font-mono text-[#123321]/40 uppercase tracking-wider">External Sources</span>
+                            </div>
+                            <div className="p-2 hover:bg-[#F7F4EC] rounded-lg transition-colors group cursor-pointer"
+                              onClick={() => { setIsConnectorMenuOpen(false); setIsPopoverOpen(true); }}
+                            >
+                              <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 rounded-lg bg-[#E8EFE9] flex items-center justify-center shrink-0">
+                                  <Network className="w-4 h-4 text-[#123321] stroke-[1.5]" />
+                                </div>
+                                <div>
+                                  <div className="text-xs font-bold text-[#123321] flex items-center gap-1.5">
+                                    UnfoldIP
+                                    {unfoldipStatus === 'connected' && <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" />}
+                                  </div>
+                                  <div className="text-[10px] text-[#123321]/60 font-sans mt-0.5">External patent research database</div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Research / UnfoldIP button (kept for quick access) */}
                   <div className="relative">
                     <button 
                       type="button"
-                      onClick={() => setIsPopoverOpen(!isPopoverOpen)}
+                      onClick={() => { setIsPopoverOpen(!isPopoverOpen); setIsConnectorMenuOpen(false); }}
                       className={`text-[14px] font-sans font-medium flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-colors cursor-pointer ${
                         unfoldipStatus === 'connected' 
                           ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
@@ -703,15 +865,15 @@ export default function ChatbotPage() {
                             )}
                           </div>
                           
-                          {/* Lens row (Disabled) */}
+                          {/* Lens row — now active via Search Patents connector */}
                           <div className="p-2 opacity-50">
                             <div className="flex justify-between items-start">
                               <div>
                                 <span className="text-xs font-bold text-[#123321]">Lens</span>
-                                <span className="text-[10px] text-[#123321]/60 block mt-0.5">Patent research database</span>
+                                <span className="text-[10px] text-[#123321]/60 block mt-0.5">Use the + button → Search Patents</span>
                               </div>
-                              <span className="text-[9px] bg-gray-100 text-gray-500 px-2 py-1 rounded border border-gray-200 font-mono">
-                                Coming soon
+                              <span className="text-[9px] bg-[#10B981]/10 text-[#10B981] px-2 py-1 rounded border border-[#10B981]/20 font-mono">
+                                Active ✓
                               </span>
                             </div>
                           </div>
@@ -735,6 +897,7 @@ export default function ChatbotPage() {
             </div>
 
           </main>
+
 
           {/* ======================================================================= */}
           {/* RIGHT PRODUCT DOSSIER & CLASSIFICATION INSPECTOR (320px Width) */}

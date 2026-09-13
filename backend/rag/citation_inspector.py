@@ -78,7 +78,7 @@ Return a JSON object exactly matching this structure:
                 model="google/gemini-2.5-flash-lite",
                 messages=[{"role": "user", "content": validation_prompt}],
                 response_format={"type": "json_object"},
-                max_tokens=2000
+                max_tokens=1000
             )
             content = response.choices[0].message.content.strip()
             if content.startswith("```json"): content = content[7:-3].strip()

@@ -4,7 +4,7 @@ from openai import OpenAI
 
 class LLMProvider:
     def __init__(self):
-        api_key = os.getenv("OPENROUTER_API_KEY", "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")
+        api_key = os.getenv("OPENROUTER_API_KEY", "")
         self.client = OpenAI(
             base_url="https://openrouter.ai/api/v1",
             api_key=api_key,
@@ -25,7 +25,7 @@ class LLMProvider:
                         {"role": "user", "content": prompt}
                     ],
                     response_format={"type": "json_object"},
-                    max_tokens=1500
+                    max_tokens=1000
                 )
                 content = response.choices[0].message.content.strip()
                 
@@ -52,7 +52,7 @@ class LLMProvider:
                 messages=[
                     {"role": "user", "content": prompt}
                 ],
-                max_tokens=2000
+                max_tokens=1000
             )
             return response.choices[0].message.content.strip()
         except Exception as e:

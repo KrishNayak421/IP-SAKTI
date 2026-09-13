@@ -42,6 +42,13 @@ class Product(Base):
     name = Column(String, index=True, nullable=False)
     description = Column(String, nullable=False)
     
+    # Audit & Compliance Additions
+    product_type = Column(String, nullable=True)
+    audit_status = Column(String, default="DRAFT")
+    compliance_score = Column(Integer, default=0)
+    readiness_percentage = Column(Integer, default=0)
+    risk_level = Column(String, nullable=True)
+    
     dosage_form = Column(String, nullable=True)
     intended_use = Column(String, nullable=True)
     claims = Column(JSON, nullable=True)
@@ -52,6 +59,12 @@ class Product(Base):
     contains_botanical_resources = Column(Boolean, default=False)
     contains_synthetic_compounds = Column(Boolean, default=False)
     
+    # Manufacturing Additions
+    manufacturing_type = Column(String, nullable=True)
+    manufacturing_state = Column(String, nullable=True)
+    licence_status = Column(String, nullable=True)
+    licence_number = Column(String, nullable=True)
+    
     manufacturer_name = Column(String, nullable=True)
     manufacturing_date = Column(String, nullable=True)
     shelf_life = Column(String, nullable=True)
@@ -59,6 +72,10 @@ class Product(Base):
     storage_conditions = Column(String, nullable=True)
     target_demographics = Column(String, nullable=True)
     adverse_effects = Column(String, nullable=True)
+    
+    # Document & Roadmap state
+    document_status = Column(JSON, nullable=True)
+    roadmap_status = Column(JSON, nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

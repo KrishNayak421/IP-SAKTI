@@ -8,15 +8,28 @@ from datetime import datetime
 class ProductBase(BaseModel):
     name: str
     description: str
+    # Audit & Compliance
+    product_type: Optional[str] = None
+    audit_status: Optional[str] = "DRAFT"
+    compliance_score: Optional[int] = 0
+    readiness_percentage: Optional[int] = 0
+    risk_level: Optional[str] = None
+    
     dosage_form: Optional[str] = None
     intended_use: Optional[str] = None
-    claims: Optional[List[str]] = None
-    ingredients: Optional[List[str]] = None
+    claims: Optional[List[Dict[str, Any]] | List[str]] = None
+    ingredients: Optional[List[Dict[str, Any]] | List[str]] = None
     manufacturing_process: Optional[str] = None
     is_classical: Optional[bool] = False
     classical_source: Optional[str] = None
     contains_botanical_resources: Optional[bool] = False
     contains_synthetic_compounds: Optional[bool] = False
+    
+    # Manufacturing
+    manufacturing_type: Optional[str] = None
+    manufacturing_state: Optional[str] = None
+    licence_status: Optional[str] = None
+    licence_number: Optional[str] = None
     
     manufacturer_name: Optional[str] = None
     manufacturing_date: Optional[str] = None
@@ -25,6 +38,9 @@ class ProductBase(BaseModel):
     storage_conditions: Optional[str] = None
     target_demographics: Optional[str] = None
     adverse_effects: Optional[str] = None
+    
+    document_status: Optional[Dict[str, Any]] = None
+    roadmap_status: Optional[Dict[str, Any]] = None
 
 class ProductCreate(ProductBase):
     pass

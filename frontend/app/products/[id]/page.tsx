@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { productApi, agentApi, chatApi, connectorsApi, voiceApi } from '@/lib/api';
+import ProductDossier from '@/components/ProductDossier';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -49,6 +50,9 @@ export default function ProductWorkstationPage() {
   // Chat State
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
+  
+  // Dossier State
+  const [showDossier, setShowDossier] = useState(false);
 
   // Chat Session Rename / Delete State
   const [editingSessionId, setEditingSessionId] = useState<number | null>(null);
@@ -207,6 +211,7 @@ export default function ProductWorkstationPage() {
 
   const selectSession = async (sessionId: number) => {
     setActiveSessionId(sessionId);
+    setShowDossier(false);
     setMessages([]); // Clear while loading
     try {
       const msgs = await chatApi.getMessages(sessionId);
@@ -230,6 +235,7 @@ export default function ProductWorkstationPage() {
     setMessages([]);
     setEditingSessionId(null);
     setDeletingSessionId(null);
+    setShowDossier(false);
     setTimeout(() => inputRef.current?.focus(), 100);
   };
 
@@ -535,10 +541,23 @@ export default function ProductWorkstationPage() {
         <aside className="w-[260px] bg-[#F7F4EC]/80 border-r border-[#123321]/10 flex flex-col shrink-0">
 
           {/* Top Actions */}
-          <div className="p-3">
+          <div className="p-3 space-y-2">
+            <button
+              onClick={() => { setShowDossier(true); setActiveSessionId(null); setMessages([]); }}
+              className={`w-full text-[#123321] py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors border ${
+                showDossier ? 'bg-white border-[#123321]/20 font-bold' : 'bg-transparent hover:bg-white/50 border-transparent'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span>Product Dossier</span>
+            </button>
             <button
               onClick={handleNewChat}
-              className="w-full bg-[#123321] text-white py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm hover:bg-[#1B4D31] transition-colors"
+              className={`w-full py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors ${
+                !showDossier && activeSessionId === null
+                  ? 'bg-[#123321] text-white border border-[#123321]'
+                  : 'bg-white text-[#123321] border border-[#123321]/20 hover:bg-[#1B4D31] hover:text-white hover:border-[#1B4D31]'
+              }`}
             >
               <Plus className="w-4 h-4" />
               <span>New chat</span>
@@ -757,8 +776,17 @@ export default function ProductWorkstationPage() {
 
           <div className="flex-1 flex flex-col items-center w-full max-w-4xl mx-auto h-full px-4 pt-6 pb-4 overflow-hidden">
 
-            {/* Empty State / Welcome Screen */}
-            {messages.length === 0 ? (
+            {/* Center Area */}
+            {showDossier ? (
+              <ProductDossier 
+                product={product} 
+                onChatWithCopilot={(prompt) => {
+                  setShowDossier(false);
+                  setInputPrompt(prompt);
+                  setTimeout(() => handleSendPrompt({ preventDefault: () => {} } as any), 100);
+                }} 
+              />
+            ) : messages.length === 0 ? (
               <div className="flex-1 w-full flex flex-col items-center justify-center -mt-10">
                 <h2 className="text-3xl font-serif text-[#123321] mb-8 tracking-tight">
                   How can I help, Pratham?
@@ -1148,6 +1176,28 @@ export default function ProductWorkstationPage() {
                 <div className="text-sm text-[#123321]/90 bg-emerald-50/60 p-4 rounded-xl border border-emerald-100 italic leading-relaxed shadow-sm">
                   &quot;{activeCitation.snippet}&quot;
                 </div>
+              </div>
+
+              {/* Sidebar Header */}
+              <div className="p-4 border-b border-[#123321]/10 shrink-0">
+                <h2 className="text-sm font-black uppercase tracking-widest text-[#123321]">
+                  {product?.name || 'Loading...'}
+                </h2>
+              </div>
+              
+              {/* Dossier Toggle */}
+              <div className="px-4 py-3">
+                <button
+                  onClick={handleNewChat}
+                  className={`w-full flex items-center justify-start px-4 py-3 rounded-xl transition-all font-bold text-sm border ${
+                    activeSessionId === null 
+                      ? 'bg-[#123321] text-white border-[#123321] shadow-md'
+                      : 'bg-white text-[#123321] border-[#123321]/20 hover:border-[#10B981] hover:bg-emerald-50'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4 mr-3" />
+                  Product Dossier
+                </button>
               </div>
 
               {/* Backup / Quick Links */}

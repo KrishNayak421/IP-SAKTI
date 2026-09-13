@@ -943,28 +943,7 @@ export default function ProductWorkstationPage() {
                                 )}
                               </button>
 
-                              {/* External Sources — UnfoldIP */}
-                              <div className="border-t border-[#123321]/08 pt-1 mt-1">
-                                <div className="px-2 py-1">
-                                  <span className="text-[9px] font-mono text-[#123321]/40 uppercase tracking-wider">External Sources</span>
-                                </div>
-                                <div className="p-2 hover:bg-[#F7F4EC] rounded-lg transition-colors group cursor-pointer"
-                                  onClick={() => { setIsConnectorMenuOpen(false); setIsPopoverOpen(true); }}
-                                >
-                                  <div className="flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded-lg bg-[#E8EFE9] flex items-center justify-center shrink-0">
-                                      <Network className="w-4 h-4 text-[#123321] stroke-[1.5]" />
-                                    </div>
-                                    <div>
-                                      <div className="text-xs font-bold text-[#123321] flex items-center gap-1.5">
-                                        UnfoldIP
-                                        {unfoldipStatus === 'connected' && <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" />}
-                                      </div>
-                                      <div className="text-[10px] text-[#123321]/60 font-sans mt-0.5">External patent research database</div>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
+                              
                             </div>
                           </div>
                         )}

@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 export const API_URL = process.env.NEXT_PUBLIC_API_url || '/api';
-=======
-export const API_URL = '/api';
->>>>>>> e53d0cc (commit from ec2)
 
 export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   const url = `${API_URL}${endpoint}`;

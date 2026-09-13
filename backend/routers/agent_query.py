@@ -4,7 +4,7 @@ from fastapi.responses import StreamingResponse
 from agents.context import AgentQueryRequest, AgentQueryResponse
 from agents.orchestrator import Orchestrator
 
-router = APIRouter(prefix="/api/v1/agent", tags=["agent_query"])
+router = APIRouter(prefix="/v1/agent", tags=["agent_query"])
 orchestrator = Orchestrator()
 
 @router.post("/query", response_model=AgentQueryResponse)

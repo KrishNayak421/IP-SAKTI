@@ -165,35 +165,35 @@ export async function streamSSE(
 }
 
 export const agentApi = {
-  query: (query: string, jurisdiction: string = "india") => fetchAPI('/api/v1/agent/query', {
+  query: (query: string, jurisdiction: string = "india") => fetchAPI('/v1/agent/query', {
     method: 'POST',
     body: JSON.stringify({ query, jurisdiction })
   }),
   queryStream: (query: string, callbacks: StreamCallbacks, jurisdiction: string = "india", signal?: AbortSignal) => {
-    return streamSSE('/api/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
+    return streamSSE('/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
   }
 };
 
 export const chatApi = {
-  getSessions: (productId: number) => fetchAPI(`/api/v1/chat/sessions/${productId}`, { method: 'GET' }),
-  createSession: (productId: number, title: string) => fetchAPI(`/api/v1/chat/sessions/${productId}`, {
+  getSessions: (productId: number) => fetchAPI(`/v1/chat/sessions/${productId}`, { method: 'GET' }),
+  createSession: (productId: number, title: string) => fetchAPI(`/v1/chat/sessions/${productId}`, {
     method: 'POST',
     body: JSON.stringify({ title })
   }),
-  updateSession: (sessionId: number, title: string) => fetchAPI(`/api/v1/chat/sessions/${sessionId}`, {
+  updateSession: (sessionId: number, title: string) => fetchAPI(`/v1/chat/sessions/${sessionId}`, {
     method: 'PATCH',
     body: JSON.stringify({ title })
   }),
-  deleteSession: (sessionId: number) => fetchAPI(`/api/v1/chat/sessions/${sessionId}`, {
+  deleteSession: (sessionId: number) => fetchAPI(`/v1/chat/sessions/${sessionId}`, {
     method: 'DELETE'
   }),
-  getMessages: (sessionId: number) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/messages`, { method: 'GET' }),
-  sendMessage: (sessionId: number, text: string) => fetchAPI(`/api/v1/chat/sessions/${sessionId}/message`, {
+  getMessages: (sessionId: number) => fetchAPI(`/v1/chat/sessions/${sessionId}/messages`, { method: 'GET' }),
+  sendMessage: (sessionId: number, text: string) => fetchAPI(`/v1/chat/sessions/${sessionId}/message`, {
     method: 'POST',
     body: JSON.stringify({ text })
   }),
   sendMessageStream: (sessionId: number, text: string, callbacks: StreamCallbacks, signal?: AbortSignal) => {
-    return streamSSE(`/api/v1/chat/sessions/${sessionId}/message/stream`, { text }, callbacks, signal);
+    return streamSSE(`/v1/chat/sessions/${sessionId}/message/stream`, { text }, callbacks, signal);
   }
 };
 
@@ -218,10 +218,10 @@ export const voiceApi = {
 };
 
 export const connectorsApi = {
-  getStatus: (provider: string) => fetchAPI(`/api/v1/connectors/${provider}/status`, { method: 'GET' }),
-  disconnect: (provider: string) => fetchAPI(`/api/v1/connectors/${provider}/disconnect`, { method: 'POST' }),
+  getStatus: (provider: string) => fetchAPI(`/v1/connectors/${provider}/status`, { method: 'GET' }),
+  disconnect: (provider: string) => fetchAPI(`/v1/connectors/${provider}/disconnect`, { method: 'POST' }),
   getConnectUrl: (provider: string, returnUrl?: string) => {
-    let url = `/api/v1/connectors/${provider}/connect`;
+    let url = `/v1/connectors/${provider}/connect`;
     if (returnUrl) {
       url += `?return_url=${encodeURIComponent(returnUrl)}`;
     }

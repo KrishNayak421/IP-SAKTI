@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { productApi, agentApi, connectorsApi } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { useAuth } from '@/context/AuthContext';
 import ReactMarkdown from 'react-markdown';
 import { 
   Plus, 
@@ -40,6 +41,7 @@ interface Message {
 }
 
 export default function ChatbotPage() {
+  const { user } = useAuth();
   const [productsList, setProductsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
@@ -159,13 +161,17 @@ export default function ChatbotPage() {
     }
   };
 
-  const getFallbackList = () => [
-    { id: 1, name: 'AshwaCalm capsules', dosage_form: 'Capsule', is_classical: false },
-    { id: 3, name: 'Triphala Churna', dosage_form: 'Powder', is_classical: true, description: 'A powdered herbal formulation containing Amalaki, Bibhitaki, and Haritaki prepared according to stated classical Ayurvedic texts.', intended_use: 'Traditional digestive and general wellness support.' },
-    { id: 15, name: 'Rasayanam Ashwagandha KSM-66', dosage_form: 'Capsule', is_classical: false },
-    { id: 4, name: "Pratham's Churna", dosage_form: 'Powder', is_classical: true },
-    { id: 5, name: "Pratham's Herbal Capsules", dosage_form: 'Tablet', is_classical: false }
-  ];
+  const getFallbackList = () => {
+    const userFirstName = user?.name?.trim() ? user.name.trim().split(/\s+/)[0] : '';
+    const brandPrefix = userFirstName ? `${userFirstName}'s` : 'Classical';
+    return [
+      { id: 1, name: 'AshwaCalm capsules', dosage_form: 'Capsule', is_classical: false },
+      { id: 3, name: 'Triphala Churna', dosage_form: 'Powder', is_classical: true, description: 'A powdered herbal formulation containing Amalaki, Bibhitaki, and Haritaki prepared according to stated classical Ayurvedic texts.', intended_use: 'Traditional digestive and general wellness support.' },
+      { id: 15, name: 'Rasayanam Ashwagandha KSM-66', dosage_form: 'Capsule', is_classical: false },
+      { id: 4, name: `${brandPrefix} Churna`, dosage_form: 'Powder', is_classical: true },
+      { id: 5, name: `${brandPrefix} Herbal Capsules`, dosage_form: 'Tablet', is_classical: false }
+    ];
+  };
 
   const filteredProducts = productsList.filter((p) =>
     p.name.toLowerCase().includes(searchFilter.toLowerCase())

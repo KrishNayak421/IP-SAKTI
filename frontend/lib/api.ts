@@ -191,10 +191,11 @@ export const agentApi = {
       }));
     }
     return streamSSE('/api/v1/agent/query/stream', body, callbacks, signal);
-  queryStream: (query: string, callbacks: StreamCallbacks, jurisdiction: string = "india", signal?: AbortSignal) => {
-    return streamSSE('/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
+    queryStream: (query: string, callbacks: StreamCallbacks, jurisdiction: string = "india", signal?: AbortSignal) => {
+      return streamSSE('/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
+    }
   }
-}};
+};
 
 
 export const chatApi = {

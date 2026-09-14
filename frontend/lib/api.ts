@@ -164,15 +164,39 @@ export async function streamSSE(
   }
 }
 
+export interface ChatConnector {
+  type: string;
+  label: string;
+  icon?: string;
+  enabled?: boolean;
+}
+
 export const agentApi = {
   query: (query: string, jurisdiction: string = "india") => fetchAPI('/v1/agent/query', {
     method: 'POST',
     body: JSON.stringify({ query, jurisdiction })
   }),
-  queryStream: (query: string, callbacks: StreamCallbacks, jurisdiction: string = "india", signal?: AbortSignal) => {
-    return streamSSE('/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
+  queryStream: (
+    query: string,
+    callbacks: StreamCallbacks,
+    jurisdiction: string = "india",
+    signal?: AbortSignal,
+    connectors?: ChatConnector[]
+  ) => {
+    const body: Record<string, unknown> = { query, jurisdiction };
+    if (connectors && connectors.length > 0) {
+      body.connectors = connectors.map((c) => ({
+        type: c.type,
+        enabled: c.enabled !== false,
+      }));
+    }
+    return streamSSE('/api/v1/agent/query/stream', body, callbacks, signal);
+    queryStream: (query: string, callbacks: StreamCallbacks, jurisdiction: string = "india", signal?: AbortSignal) => {
+      return streamSSE('/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
+    }
   }
 };
+
 
 export const chatApi = {
   getSessions: (productId: number) => fetchAPI(`/v1/chat/sessions/${productId}`, { method: 'GET' }),
@@ -192,8 +216,21 @@ export const chatApi = {
     method: 'POST',
     body: JSON.stringify({ text })
   }),
-  sendMessageStream: (sessionId: number, text: string, callbacks: StreamCallbacks, signal?: AbortSignal) => {
-    return streamSSE(`/v1/chat/sessions/${sessionId}/message/stream`, { text }, callbacks, signal);
+  sendMessageStream: (
+    sessionId: number,
+    text: string,
+    callbacks: StreamCallbacks,
+    signal?: AbortSignal,
+    connectors?: ChatConnector[]
+  ) => {
+    const body: Record<string, unknown> = { text };
+    if (connectors && connectors.length > 0) {
+      body.connectors = connectors.map((c) => ({
+        type: c.type,
+        enabled: c.enabled !== false,
+      }));
+    }
+    return streamSSE(`/api/v1/chat/sessions/${sessionId}/message/stream`, body, callbacks, signal);
   }
 };
 

@@ -3,7 +3,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { productApi, agentApi, chatApi, connectorsApi, voiceApi } from '@/lib/api';
+import { productApi, agentApi, chatApi, connectorsApi, voiceApi, ChatConnector } from '@/lib/api';
+import ProductDossier from '@/components/ProductDossier';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useAuth } from '@/context/AuthContext';
 import ReactMarkdown from 'react-markdown';
@@ -28,7 +29,8 @@ import {
   CheckCircle2,
   Pencil,
   Trash2,
-  Check
+  Check,
+  Search
 } from 'lucide-react';
 
 interface Message {
@@ -63,6 +65,9 @@ export default function ProductWorkstationPage() {
   // Chat State
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
+  
+  // Dossier State
+  const [showDossier, setShowDossier] = useState(false);
 
   // Chat Session Rename / Delete State
   const [editingSessionId, setEditingSessionId] = useState<number | null>(null);
@@ -74,6 +79,11 @@ export default function ProductWorkstationPage() {
   const [unfoldipStatus, setUnfoldipStatus] = useState<string>('not_connected');
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+
+  // Patent Search Connector State
+  const [activeConnectors, setActiveConnectors] = useState<ChatConnector[]>([]);
+  const [isConnectorMenuOpen, setIsConnectorMenuOpen] = useState(false);
+  const connectorMenuRef = useRef<HTMLDivElement>(null);
 
   const [inputPrompt, setInputPrompt] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -138,6 +148,17 @@ export default function ProductWorkstationPage() {
     loadSessions();
     checkUnfoldipStatus();
   }, [productId]);
+
+  // Close connector menu on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (connectorMenuRef.current && !connectorMenuRef.current.contains(e.target as Node)) {
+        setIsConnectorMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const checkUnfoldipStatus = async () => {
     try {
@@ -221,6 +242,7 @@ export default function ProductWorkstationPage() {
 
   const selectSession = async (sessionId: number) => {
     setActiveSessionId(sessionId);
+    setShowDossier(false);
     setMessages([]); // Clear while loading
     try {
       const msgs = await chatApi.getMessages(sessionId);
@@ -244,6 +266,7 @@ export default function ProductWorkstationPage() {
     setMessages([]);
     setEditingSessionId(null);
     setDeletingSessionId(null);
+    setShowDossier(false);
     setTimeout(() => inputRef.current?.focus(), 100);
   };
 
@@ -323,7 +346,12 @@ export default function ProductWorkstationPage() {
     setMessages((prev) => [...prev, userMsg, tempAgentMsg]);
     setIsProcessing(true);
     setActiveStreamingId(tempAgentMsgId);
-    setStreamingStatus('Analyzing question...');
+
+    const isPatentSearch = activeConnectors.some(c => c.type === 'patent_search' && c.enabled !== false);
+    const initialStatus = isPatentSearch
+      ? '🔎 Searching Lens patents...'
+      : 'Analyzing question...';
+    setStreamingStatus(initialStatus);
 
     try {
       let currentSessionId: number;
@@ -354,11 +382,30 @@ export default function ProductWorkstationPage() {
         text,
         {
           onStatus: (statusMsg) => {
-            setStreamingStatus(statusMsg);
+            const stageMap: Record<string, string> = {
+              patent_search_started: '🔎 Searching Lens patents...',
+              patent_query_built: '🔎 Building patent search query...',
+              patent_api_request_started: '🔎 Querying Lens Patent API...',
+              patent_api_response_received: '🔎 Processing patent results...',
+              patent_results_normalized: statusMsg,
+              patent_search_completed: statusMsg,
+            };
+            setStreamingStatus(stageMap[statusMsg] ?? statusMsg);
           },
           onToken: (token) => {
-            tokenQueueRef.current.id = tempAgentMsgId;
-            tokenQueueRef.current.text += token;
+            if (isPatentSearch) {
+              setMessages((prev) =>
+                prev.map((m) => {
+                  if (m.id === tempAgentMsgId) {
+                    return { ...m, text: m.text + token };
+                  }
+                  return m;
+                })
+              );
+            } else {
+              tokenQueueRef.current.id = tempAgentMsgId;
+              tokenQueueRef.current.text += token;
+            }
           },
           onMeta: (meta) => {
             setMessages((prev) =>
@@ -397,7 +444,7 @@ export default function ProductWorkstationPage() {
                 if (m.id === tempAgentMsgId) {
                   return {
                     ...m,
-                    id: `agent-db-${doneEvent.agent_message_id}`,
+                    id: doneEvent.agent_message_id ? `agent-db-${doneEvent.agent_message_id}` : m.id,
                     timestamp: doneEvent.created_at
                       ? new Date(doneEvent.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
                       : m.timestamp,
@@ -429,7 +476,8 @@ export default function ProductWorkstationPage() {
             );
           }
         },
-        controller.signal
+        controller.signal,
+        activeConnectors.length > 0 ? activeConnectors : undefined
       );
     } catch (error: any) {
       if (error.name !== 'AbortError') {
@@ -549,10 +597,23 @@ export default function ProductWorkstationPage() {
         <aside className="w-[260px] bg-[#F7F4EC]/80 border-r border-[#123321]/10 flex flex-col shrink-0">
 
           {/* Top Actions */}
-          <div className="p-3">
+          <div className="p-3 space-y-2">
+            <button
+              onClick={() => { setShowDossier(true); setActiveSessionId(null); setMessages([]); }}
+              className={`w-full text-[#123321] py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors border ${
+                showDossier ? 'bg-white border-[#123321]/20 font-bold' : 'bg-transparent hover:bg-white/50 border-transparent'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span>Product Dossier</span>
+            </button>
             <button
               onClick={handleNewChat}
-              className="w-full bg-[#123321] text-white py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm hover:bg-[#1B4D31] transition-colors"
+              className={`w-full py-2.5 px-3 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors ${
+                !showDossier && activeSessionId === null
+                  ? 'bg-[#123321] text-white border border-[#123321]'
+                  : 'bg-white text-[#123321] border border-[#123321]/20 hover:bg-[#1B4D31] hover:text-white hover:border-[#1B4D31]'
+              }`}
             >
               <Plus className="w-4 h-4" />
               <span>New chat</span>
@@ -771,34 +832,159 @@ export default function ProductWorkstationPage() {
 
           <div className="flex-1 flex flex-col items-center w-full max-w-4xl mx-auto h-full px-4 pt-6 pb-4 overflow-hidden">
 
-            {/* Empty State / Welcome Screen */}
-            {messages.length === 0 ? (
+            {/* Center Area */}
+            {showDossier ? (
+              <ProductDossier 
+                product={product} 
+                onChatWithCopilot={(prompt) => {
+                  setShowDossier(false);
+                  setInputPrompt(prompt);
+                  setTimeout(() => handleSendPrompt({ preventDefault: () => {} } as any), 100);
+                }} 
+              />
+            ) : messages.length === 0 ? (
               <div className="flex-1 w-full flex flex-col items-center justify-center -mt-10">
                 <h2 className="text-3xl font-serif text-[#123321] mb-8 tracking-tight">
                   How can I help{displayName ? `, ${displayName}` : ''}?
                 </h2>
 
                 {/* Search / Input Box - Empty State */}
-                <div className="w-full max-w-2xl bg-white border border-[#123321]/20 rounded-full shadow-lg flex items-center p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all z-20">
-                  <textarea
-                    ref={inputRef}
-                    value={inputPrompt}
-                    onChange={(e) => setInputPrompt(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder={`Ask anything about ${activeProductName}...`}
-                    className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-32 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
-                    rows={1}
-                  />
+                <div className="w-full max-w-2xl relative">
+                  {/* Active Connector Chips — shown above input */}
+                  {activeConnectors.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-2.5">
+                      {activeConnectors.map((connector) => (
+                        <div
+                          key={connector.type}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-[#123321] text-white text-[11px] font-mono font-semibold rounded-full shadow-sm"
+                        >
+                          <Search className="w-3 h-3 stroke-[2]" />
+                          <span>{connector.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveConnectors(prev => prev.filter(c => c.type !== connector.type))}
+                            className="ml-0.5 hover:text-red-300 transition cursor-pointer"
+                            aria-label={`Remove ${connector.label} connector`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="w-full bg-white border border-[#123321]/20 rounded-full shadow-lg flex items-center p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all z-20">
+                    <div className="relative flex items-center shrink-0 mr-1 gap-1">
+                      {/* + Connector Button */}
+                      <div className="relative" ref={connectorMenuRef}>
+                        <button
+                          type="button"
+                          id="connector-menu-button"
+                          onClick={() => { setIsConnectorMenuOpen(!isConnectorMenuOpen); setIsPopoverOpen(false); }}
+                          className={`text-[14px] font-sans font-medium flex items-center gap-1 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer border ${
+                            isConnectorMenuOpen
+                              ? 'bg-[#123321] text-white border-[#123321]'
+                              : 'text-[#123321]/70 border-transparent hover:border-[#123321]/15 hover:bg-[#F7F4EC]'
+                          }`}
+                          title="Attach a search connector"
+                        >
+                          <Plus className="w-4 h-4 stroke-[2]" />
+                        </button>
 
-                  <div className="relative flex items-center shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-                      className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${unfoldipStatus === 'connected'
-                        ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
-                        : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
-                        }`}
-                    >
+                        {isConnectorMenuOpen && (
+                          <div className="absolute bottom-full left-0 mb-3 w-72 bg-white border border-[#123321]/15 rounded-xl shadow-xl overflow-hidden z-50 text-left">
+                            {/* Header */}
+                            <div className="bg-[#F7F4EC] px-4 py-3 border-b border-[#123321]/10">
+                              <h4 className="text-xs font-bold text-[#123321]">Search Connectors</h4>
+                              <p className="text-[10px] text-[#123321]/60 font-sans mt-0.5">
+                                Attach a connector to route your query to a specialized search tool.
+                              </p>
+                            </div>
+
+                            <div className="p-2 space-y-1">
+                              {/* Search Patents — Lens */}
+                              <button
+                                id="connector-search-patents"
+                                type="button"
+                                onClick={() => {
+                                  const isActive = activeConnectors.some(c => c.type === 'patent_search');
+                                  if (isActive) {
+                                    setActiveConnectors(prev => prev.filter(c => c.type !== 'patent_search'));
+                                  } else {
+                                    setActiveConnectors(prev => [
+                                      ...prev.filter(c => c.type !== 'patent_search'),
+                                      { type: 'patent_search', label: 'Search Patents', icon: 'search' }
+                                    ]);
+                                  }
+                                  setIsConnectorMenuOpen(false);
+                                }}
+                                className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-colors cursor-pointer group ${
+                                  activeConnectors.some(c => c.type === 'patent_search')
+                                    ? 'bg-[#123321] text-white'
+                                    : 'hover:bg-[#F7F4EC] text-[#123321]'
+                                }`}
+                              >
+                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                  activeConnectors.some(c => c.type === 'patent_search')
+                                    ? 'bg-[#10B981]/20 text-[#10B981]'
+                                    : 'bg-[#E8EFE9] text-[#123321] group-hover:bg-[#10B981]/10 group-hover:text-[#10B981]'
+                                }`}>
+                                  <Search className="w-4 h-4 stroke-[1.75]" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="text-xs font-bold">Search Patents</div>
+                                  <div className={`text-[10px] font-sans mt-0.5 ${
+                                    activeConnectors.some(c => c.type === 'patent_search') ? 'text-white/70' : 'text-[#123321]/60'
+                                  }`}>
+                                    Powered by Lens Patent API
+                                  </div>
+                                </div>
+                                {activeConnectors.some(c => c.type === 'patent_search') && (
+                                  <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
+                                )}
+                              </button>
+
+                              
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={handleMicClick}
+                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 ${isRecording
+                          ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
+                          : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
+                          }`}
+                        title={isRecording ? "Stop Recording" : "Speak in Hindi"}
+                      >
+                        {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+                      </button>
+                    </div>
+
+                    <textarea
+                      ref={inputRef}
+                      value={inputPrompt}
+                      onChange={(e) => setInputPrompt(e.target.value)}
+                      onKeyDown={handleKeyDown}
+                      placeholder={activeConnectors.some(c => c.type === 'patent_search') 
+                        ? "Ask something about patents (e.g. Find Indian patents for Ashwagandha formulations after 2020)..."
+                        : `Ask anything about ${activeProductName}...`
+                      }
+                      className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-32 min-h-[44px] py-3 px-2 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
+                      rows={1}
+                    />
+
+                    <div className="relative flex items-center shrink-0">
+
+                      {/* Research / UnfoldIP button */}
+                      <button
+                        type="button"
+                        onClick={() => { setIsPopoverOpen(!isPopoverOpen); setIsConnectorMenuOpen(false); }}
+                        className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${unfoldipStatus === 'connected'
+                          ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
+                          : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
+                          }`}
+                      >
                       {unfoldipStatus === 'connected' ? (
                         <>
                           <CheckCircle2 className="w-4 h-4 stroke-[2]" />
@@ -854,16 +1040,7 @@ export default function ProductWorkstationPage() {
                     )}
                   </div>
 
-                  <button
-                    onClick={handleMicClick}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mx-1 ${isRecording
-                      ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
-                      : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
-                      }`}
-                    title={isRecording ? "Stop Recording" : "Speak in Hindi"}
-                  >
-                    {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
-                  </button>
+                    {/* Mic button moved to left */}
                   <button
                     onClick={() => handleSendPrompt()}
                     disabled={!inputPrompt.trim() || isProcessing || isRecording}
@@ -871,6 +1048,7 @@ export default function ProductWorkstationPage() {
                   >
                     <SendHorizontal className="w-4 h-4" />
                   </button>
+                </div>
                 </div>
 
                 {/* Elegant Suggested Questions with Connection Arrows */}
@@ -1028,26 +1206,133 @@ export default function ProductWorkstationPage() {
             {/* Sticky Bottom Input Box (Only when messages exist) */}
             {messages.length > 0 && (
               <div className="w-full max-w-3xl shrink-0">
-                <div className="bg-white border border-[#123321]/20 rounded-3xl shadow-lg flex items-end p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all">
-                  <textarea
-                    ref={inputRef}
-                    value={inputPrompt}
-                    onChange={(e) => setInputPrompt(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder="Message IP-SAKTI..."
-                    className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-48 min-h-[44px] py-3 px-4 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
-                    rows={1}
-                  />
+                <div className="w-full relative">
+                  {/* Active Connector Chips */}
+                  {activeConnectors.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-2.5">
+                      {activeConnectors.map((connector) => (
+                        <div
+                          key={connector.type}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-[#123321] text-white text-[11px] font-mono font-semibold rounded-full shadow-sm"
+                        >
+                          <Search className="w-3 h-3 stroke-[2]" />
+                          <span>{connector.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveConnectors(prev => prev.filter(c => c.type !== connector.type))}
+                            className="ml-0.5 hover:text-red-300 transition cursor-pointer"
+                            aria-label={`Remove ${connector.label} connector`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-                  <div className="relative flex items-center shrink-0 mb-1">
-                    <button
-                      type="button"
-                      onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-                      className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${unfoldipStatus === 'connected'
-                        ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
-                        : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
-                        }`}
-                    >
+                  <div className="bg-white border border-[#123321]/20 rounded-3xl shadow-lg flex items-end p-2 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/20 transition-all">
+                    <div className="relative flex items-center shrink-0 mr-1 gap-1 mb-1">
+                      {/* + Connector Button */}
+                      <div className="relative" ref={connectorMenuRef}>
+                        <button
+                          type="button"
+                          id="connector-menu-button-bottom"
+                          onClick={() => { setIsConnectorMenuOpen(!isConnectorMenuOpen); setIsPopoverOpen(false); }}
+                          className={`text-[14px] font-sans font-medium flex items-center gap-1 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer border ${
+                            isConnectorMenuOpen
+                              ? 'bg-[#123321] text-white border-[#123321]'
+                              : 'text-[#123321]/70 border-transparent hover:border-[#123321]/15 hover:bg-[#F7F4EC]'
+                          }`}
+                          title="Attach a search connector"
+                        >
+                          <Plus className="w-4 h-4 stroke-[2]" />
+                        </button>
+
+                        {isConnectorMenuOpen && (
+                          <div className="absolute bottom-full left-0 mb-3 w-72 bg-white border border-[#123321]/15 rounded-xl shadow-xl overflow-hidden z-[60] text-left">
+                            <div className="bg-[#F7F4EC] px-4 py-3 border-b border-[#123321]/10">
+                              <h4 className="text-xs font-bold text-[#123321]">Search Connectors</h4>
+                              <p className="text-[10px] text-[#123321]/60 font-sans mt-0.5">
+                                Attach a connector to route your query to a specialized search tool.
+                              </p>
+                            </div>
+                            <div className="p-2 space-y-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const isActive = activeConnectors.some(c => c.type === 'patent_search');
+                                  if (isActive) {
+                                    setActiveConnectors(prev => prev.filter(c => c.type !== 'patent_search'));
+                                  } else {
+                                    setActiveConnectors(prev => [
+                                      ...prev.filter(c => c.type !== 'patent_search'),
+                                      { type: 'patent_search', label: 'Search Patents', icon: 'search' }
+                                    ]);
+                                  }
+                                  setIsConnectorMenuOpen(false);
+                                }}
+                                className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-colors cursor-pointer group ${
+                                  activeConnectors.some(c => c.type === 'patent_search')
+                                    ? 'bg-[#123321] text-white'
+                                    : 'hover:bg-[#F7F4EC] text-[#123321]'
+                                }`}
+                              >
+                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                  activeConnectors.some(c => c.type === 'patent_search')
+                                    ? 'bg-[#10B981]/20 text-[#10B981]'
+                                    : 'bg-[#E8EFE9] text-[#123321] group-hover:bg-[#10B981]/10 group-hover:text-[#10B981]'
+                                }`}>
+                                  <Search className="w-4 h-4 stroke-[1.75]" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="text-xs font-bold">Search Patents</div>
+                                  <div className={`text-[10px] font-sans mt-0.5 ${
+                                    activeConnectors.some(c => c.type === 'patent_search') ? 'text-white/70' : 'text-[#123321]/60'
+                                  }`}>Powered by Lens Patent API</div>
+                                </div>
+                                {activeConnectors.some(c => c.type === 'patent_search') && <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={handleMicClick}
+                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 ${isRecording
+                          ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
+                          : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
+                          }`}
+                        title={isRecording ? "Stop Recording" : "Speak in Hindi"}
+                      >
+                        {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+                      </button>
+                    </div>
+
+                    <textarea
+                      ref={inputRef}
+                      value={inputPrompt}
+                      onChange={(e) => setInputPrompt(e.target.value)}
+                      onKeyDown={handleKeyDown}
+                      placeholder={activeConnectors.some(c => c.type === 'patent_search') 
+                        ? "Ask something about patents (e.g. Find Indian patents for Ashwagandha formulations after 2020)..."
+                        : "Message IP-SAKTI..."
+                      }
+                      className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-48 min-h-[44px] py-3 px-2 text-[#123321] placeholder-[#123321]/50 focus:outline-none"
+                      rows={1}
+                    />
+
+                    <div className="relative flex items-center shrink-0 mb-1">
+
+                      {/* Research / UnfoldIP button */}
+                      <button
+                        type="button"
+                        onClick={() => { setIsPopoverOpen(!isPopoverOpen); setIsConnectorMenuOpen(false); }}
+                        className={`text-[14px] font-sans font-medium flex items-center justify-center gap-1.5 px-3 py-1.5 h-10 rounded-full transition-colors cursor-pointer mr-1 ${unfoldipStatus === 'connected'
+                          ? 'text-[#10B981] bg-emerald-50 hover:bg-emerald-100'
+                          : 'text-[#123321]/70 hover:bg-[#F7F4EC]'
+                          }`}
+                      >
                       {unfoldipStatus === 'connected' ? (
                         <>
                           <CheckCircle2 className="w-4 h-4 stroke-[2]" />
@@ -1103,16 +1388,7 @@ export default function ProductWorkstationPage() {
                     )}
                   </div>
 
-                  <button
-                    onClick={handleMicClick}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 mb-1 mx-1 ${isRecording
-                      ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse'
-                      : 'bg-transparent text-[#123321] hover:bg-[#10B981]/10 border border-transparent'
-                      }`}
-                    title={isRecording ? "Stop Recording" : "Speak in Hindi"}
-                  >
-                    {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
-                  </button>
+                    {/* Mic button moved to left */}
                   <button
                     onClick={() => handleSendPrompt()}
                     disabled={!inputPrompt.trim() || isProcessing || isRecording}
@@ -1120,6 +1396,7 @@ export default function ProductWorkstationPage() {
                   >
                     <SendHorizontal className="w-4 h-4" />
                   </button>
+                </div>
                 </div>
                 <div className="text-center mt-2 text-[10px] text-[#123321]/50">
                   AI can make mistakes. Verify important legal or regulatory information.
@@ -1162,6 +1439,28 @@ export default function ProductWorkstationPage() {
                 <div className="text-sm text-[#123321]/90 bg-emerald-50/60 p-4 rounded-xl border border-emerald-100 italic leading-relaxed shadow-sm">
                   &quot;{activeCitation.snippet}&quot;
                 </div>
+              </div>
+
+              {/* Sidebar Header */}
+              <div className="p-4 border-b border-[#123321]/10 shrink-0">
+                <h2 className="text-sm font-black uppercase tracking-widest text-[#123321]">
+                  {product?.name || 'Loading...'}
+                </h2>
+              </div>
+              
+              {/* Dossier Toggle */}
+              <div className="px-4 py-3">
+                <button
+                  onClick={handleNewChat}
+                  className={`w-full flex items-center justify-start px-4 py-3 rounded-xl transition-all font-bold text-sm border ${
+                    activeSessionId === null 
+                      ? 'bg-[#123321] text-white border-[#123321] shadow-md'
+                      : 'bg-white text-[#123321] border-[#123321]/20 hover:border-[#10B981] hover:bg-emerald-50'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4 mr-3" />
+                  Product Dossier
+                </button>
               </div>
 
               {/* Backup / Quick Links */}

@@ -122,3 +122,25 @@ def get_analysis(
         raise HTTPException(status_code=404, detail="Analysis not found")
         
     return analysis
+
+from products.completeness import calculate_product_completeness
+
+@router.get("/{product_id}/completeness")
+def get_product_completeness(
+    product_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    product = db.query(Product).filter(Product.id == product_id, Product.user_id == current_user.id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+        
+    completeness = calculate_product_completeness(product)
+    
+    # Optionally update the product's readiness score in DB
+    if product.readiness_percentage != completeness["readiness_percentage"] or product.audit_status != completeness["overall_status"]:
+        product.readiness_percentage = completeness["readiness_percentage"]
+        product.audit_status = completeness["overall_status"]
+        db.commit()
+        
+    return completeness

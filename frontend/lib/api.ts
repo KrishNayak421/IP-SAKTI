@@ -1,7 +1,17 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_url || '/api';
 
+/** Join API_URL and an endpoint without producing /api/api/... */
+export function resolveApiUrl(endpoint: string): string {
+  const base = API_URL.replace(/\/+$/, '');
+  let path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  if ((base === '/api' || base.endsWith('/api')) && path.startsWith('/api/')) {
+    path = path.slice(4);
+  }
+  return `${base}${path}`;
+}
+
 export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
-  const url = `${API_URL}${endpoint}`;
+  const url = resolveApiUrl(endpoint);
 
   const defaultOptions: RequestInit = {
     credentials: 'include',
@@ -18,7 +28,7 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
     try {
       const errorData = await response.json();
       errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch (e) {
+    } catch (e: any) {
       // Ignore JSON parse error if response is not JSON
     }
     throw new Error(errorMessage);
@@ -80,7 +90,7 @@ export async function streamSSE(
   callbacks: StreamCallbacks,
   signal?: AbortSignal
 ) {
-  const url = `${API_URL}${endpoint}`;
+  const url = resolveApiUrl(endpoint);
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -111,47 +121,59 @@ export async function streamSSE(
     const decoder = new TextDecoder();
     let buffer = '';
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    const dispatchEvent = (rawJson: string) => {
+      try {
+        const event = JSON.parse(rawJson);
+        switch (event.type) {
+          case 'status':
+            callbacks.onStatus?.(event.message || '');
+            break;
+          case 'token':
+            callbacks.onToken?.(event.content || '');
+            break;
+          case 'meta':
+            callbacks.onMeta?.(event);
+            break;
+          case 'user_message':
+            callbacks.onUserMessage?.(event);
+            break;
+          case 'done':
+            callbacks.onDone?.(event);
+            break;
+          case 'error':
+            callbacks.onError?.(new Error(event.message || 'Stream error occurred'));
+            break;
+        }
+      } catch (err) {
+        console.error('[SSE] Failed to parse JSON event:', rawJson, err);
+      }
+    };
 
-      buffer += decoder.decode(value, { stream: true });
-      const parts = buffer.split('\n\n');
+    const consume = (chunk: string) => {
+      buffer += chunk;
+      const parts = buffer.split(/\r?\n\r?\n/);
       buffer = parts.pop() || '';
-
       for (const part of parts) {
-        const lines = part.split('\n');
-        for (const line of lines) {
+        for (const line of part.split(/\r?\n/)) {
           if (line.startsWith('data: ')) {
             const rawJson = line.slice(6).trim();
-            if (!rawJson) continue;
-            try {
-              const event = JSON.parse(rawJson);
-              switch (event.type) {
-                case 'status':
-                  callbacks.onStatus?.(event.message || '');
-                  break;
-                case 'token':
-                  callbacks.onToken?.(event.content || '');
-                  break;
-                case 'meta':
-                  callbacks.onMeta?.(event);
-                  break;
-                case 'user_message':
-                  callbacks.onUserMessage?.(event);
-                  break;
-                case 'done':
-                  callbacks.onDone?.(event);
-                  break;
-                case 'error':
-                  callbacks.onError?.(new Error(event.message || 'Stream error occurred'));
-                  break;
-              }
-            } catch (err) {
-              console.error('[SSE] Failed to parse JSON event:', rawJson, err);
-            }
+            if (rawJson) dispatchEvent(rawJson);
           }
         }
+      }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (value) {
+        consume(decoder.decode(value, { stream: !done }));
+      }
+      if (done) {
+        consume(decoder.decode());
+        if (buffer.trim()) {
+          consume('\n\n');
+        }
+        break;
       }
     }
   } catch (err: any) {
@@ -190,10 +212,7 @@ export const agentApi = {
         enabled: c.enabled !== false,
       }));
     }
-    return streamSSE('/api/v1/agent/query/stream', body, callbacks, signal);
-    queryStream: (query: string, callbacks: StreamCallbacks, jurisdiction: string = "india", signal?: AbortSignal) => {
-      return streamSSE('/v1/agent/query/stream', { query, jurisdiction }, callbacks, signal);
-    }
+    return streamSSE('/v1/agent/query/stream', body, callbacks, signal);
   }
 };
 
@@ -230,7 +249,7 @@ export const chatApi = {
         enabled: c.enabled !== false,
       }));
     }
-    return streamSSE(`/api/v1/chat/sessions/${sessionId}/message/stream`, body, callbacks, signal);
+    return streamSSE(`/v1/chat/sessions/${sessionId}/message/stream`, body, callbacks, signal);
   }
 };
 
@@ -240,7 +259,7 @@ export const voiceApi = {
     formData.append('audio', audioBlob, 'audio.webm');
     formData.append('language', language);
 
-    const url = `${API_URL}/voice/transcribe`;
+    const url = resolveApiUrl('/voice/transcribe');
     const response = await fetch(url, {
       method: 'POST',
       body: formData,

@@ -7,7 +7,7 @@ from agents.orchestrator import Orchestrator
 # Patent MCP — isolated from the multi-agent system
 from patent_mcp import PatentMCPHandler
 
-router = APIRouter(prefix="/api/v1/agent", tags=["agent_query"])
+router = APIRouter(prefix="/v1/agent", tags=["agent_query"])
 orchestrator = Orchestrator()
 
 # Connector handler registry — add new connectors here to extend the system

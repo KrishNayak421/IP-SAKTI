@@ -112,7 +112,11 @@ async def send_message(session_id: int, msg_data: ChatMessageCreate, db: Session
     # 2. Query Agent Orchestrator
     try:
         user_id = session.product.user_id if session.product else None
-        request = AgentQueryRequest(query=msg_data.text + context_text, user_id=user_id)
+        request = AgentQueryRequest(
+            query=msg_data.text + context_text,
+            user_id=user_id,
+            connectors=msg_data.connectors or [],
+        )
         agent_response = await orchestrator.run(request)
         
         # 3. Save Agent Message
@@ -206,7 +210,11 @@ async def send_message_stream(session_id: int, msg_data: ChatMessageCreate, db: 
                         pass
 
     user_id = session.product.user_id if session.product else None
-    request = AgentQueryRequest(query=msg_data.text + context_text, user_id=user_id, connectors=msg_data.connectors or [])
+    request = AgentQueryRequest(
+        query=msg_data.text + context_text,
+        user_id=user_id,
+        connectors=msg_data.connectors or [],
+    )
     user_msg_id = user_msg.id
     user_msg_time = user_msg.created_at.isoformat() if user_msg.created_at else None
 

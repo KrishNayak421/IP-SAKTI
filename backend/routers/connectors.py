@@ -11,6 +11,7 @@ import httpx
 from database import get_db
 from models import ExternalConnection, User
 from auth.service import get_current_user
+from auth.config import settings
 
 router = APIRouter(prefix="/v1/connectors", tags=["connectors"])
 
@@ -114,7 +115,8 @@ async def provider_callback(
     if provider != "unfoldip":
         raise HTTPException(status_code=404, detail="Provider not supported")
         
-    return_url = request.cookies.get(f"oauth_return_url_{provider}", "http://localhost:3000/chatbot")
+    default_return_url = f"{settings.POST_LOGIN_REDIRECT_URL.rstrip('/')}/chatbot"
+    return_url = request.cookies.get(f"oauth_return_url_{provider}", default_return_url)
     
     if error:
         return RedirectResponse(url=f"{return_url}?connection_error={error}")

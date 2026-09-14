@@ -1,3 +1,13 @@
+import sys
+
+# Cursor/Windows terminals often are not a TTY, so Python block-buffers stdout
+# and print() logs never appear until the process exits or the buffer fills.
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+    sys.stderr.reconfigure(line_buffering=True)
+except Exception:
+    pass
+
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,8 +38,9 @@ app = FastAPI(
 # Handle Nginx reverse-proxy headers (X-Forwarded-Proto, X-Forwarded-For, Host)
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=["*"])
 
-origins = [
-    settings.CORS_ORIGINS,
+cors_origins_list = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
+origins = list(dict.fromkeys([
+    *cors_origins_list,
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     "https://ip-sakti-omega.vercel.app",
@@ -38,7 +49,7 @@ origins = [
     "http://ipsakti.publicvm.com",
     "http://13.233.7.235",
     "https://13.233.7.235",
-]
+]))
 
 app.add_middleware(
     CORSMiddleware,
@@ -48,21 +59,29 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(auth_router)
-app.include_router(products_router)
-app.include_router(regulatory_router)
-app.include_router(agent_router)
-app.include_router(voice_router)
-app.include_router(connectors_router)
-app.include_router(risk_scanner_router)
-app.include_router(ip_strategy_router)
-app.include_router(chat_router)
+all_routers = [
+    auth_router,
+    products_router,
+    regulatory_router,
+    agent_router,
+    voice_router,
+    connectors_router,
+    risk_scanner_router,
+    ip_strategy_router,
+    chat_router,
+]
+
+for router in all_routers:
+    app.include_router(router)
+    app.include_router(router, prefix="/api")
 
 @app.get("/health")
+@app.get("/api/health")
 def health_check():
     return {"status": "ok"}
 
 @app.get("/docs", include_in_schema=False)
+@app.get("/api/docs", include_in_schema=False)
 async def custom_swagger_ui():
     return get_swagger_ui_html(
         openapi_url="/api/openapi.json",

@@ -585,7 +585,9 @@ Instructions:
             full_answer = fallback_answer
             yield {"type": "token", "content": fallback_answer}
 
-        # 7. Store final response in Upstash Redis (TTL: 24h = 86400s)
+        yield {"type": "done"}
+
+        # Cache after the client has the full stream so Redis latency cannot stall SSE.
         if cs and ans_cache_key:
             try:
                 final_resp_dict = {
@@ -600,8 +602,6 @@ Instructions:
                 await cs.set_json(ans_cache_key, final_resp_dict, ex=86400)
             except Exception as ce:
                 print(f"[ORCHESTRATOR_STREAM] Failed to cache agent response: {ce}")
-
-        yield {"type": "done"}
 
     async def _run_agent_safe(self, agent, context):
         try:

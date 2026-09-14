@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Dict, Any, Optional
 
 class CitationMapping(BaseModel):
@@ -51,7 +51,12 @@ class AgentQueryRequest(BaseModel):
     user_id: Optional[int] = None
     jurisdiction: str = "india"
     language: str = "en"
-    connectors: Optional[List[ConnectorSpec]] = None
+    connectors: List[ConnectorSpec] = Field(default_factory=list)
+
+    @field_validator("connectors", mode="before")
+    @classmethod
+    def coerce_connectors(cls, value):
+        return value or []
 
     def has_connector(self, connector_type: str) -> bool:
         """Return True if a named connector is attached and enabled."""

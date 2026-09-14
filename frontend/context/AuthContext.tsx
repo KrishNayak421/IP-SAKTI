@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { API_URL } from "@/lib/api";
+import { resolveApiUrl } from "@/lib/api";
 
 export interface User {
   id: number;
@@ -28,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const fetchUser = async () => {
     try {
-      const response = await fetch(`${API_URL}/auth/me`, {
+      const response = await fetch(resolveApiUrl('/auth/me'), {
         // Required to send cookies (like our httponly access_token) across domains
         credentials: "include", 
       });
@@ -52,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     try {
-      await fetch(`${API_URL}/auth/logout`, {
+      await fetch(resolveApiUrl('/auth/logout'), {
         method: "POST",
         credentials: "include",
       });

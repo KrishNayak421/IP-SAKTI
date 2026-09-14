@@ -439,12 +439,20 @@ export default function ProductWorkstationPage() {
           },
           onDone: (doneEvent) => {
             isDoneRef.current = true;
+            const queued = tokenQueueRef.current;
+            const remainder = queued.id === tempAgentMsgId ? queued.text : '';
+            const nextId = doneEvent.agent_message_id
+              ? `agent-db-${doneEvent.agent_message_id}`
+              : tempAgentMsgId;
+            queued.id = nextId;
+            queued.text = '';
             setMessages((prev) =>
               prev.map((m) => {
-                if (m.id === tempAgentMsgId) {
+                if (m.id === tempAgentMsgId || m.id === nextId) {
                   return {
                     ...m,
-                    id: doneEvent.agent_message_id ? `agent-db-${doneEvent.agent_message_id}` : m.id,
+                    id: nextId,
+                    text: m.text + remainder,
                     timestamp: doneEvent.created_at
                       ? new Date(doneEvent.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' IST'
                       : m.timestamp,

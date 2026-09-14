@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { UserMenu } from "@/components/UserMenu";
 import { useAuth } from "@/context/AuthContext";
-import { productApi, API_URL } from "@/lib/api";
+import { productApi, resolveApiUrl } from "@/lib/api";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -42,7 +42,7 @@ function LoginContent() {
 
   const handleGoogleLogin = () => {
     setIsRedirecting(true);
-    window.location.href = `${API_URL}/auth/login`;
+    window.location.href = resolveApiUrl('/auth/login');
   };
 
   return (
